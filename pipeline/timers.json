@@ -1,0 +1,118 @@
+{
+ "_about": "Where the timer starts and stops on maps whose map file doesn't hold the zones (Surf Gateway's server adds them): start = a trigger box (the timer starts on leaving it) or a func_button box (+use in reach), stop = a zone box (touched) or a button box. Boxes [x0, y0, z0, x1, y1, z1]. Source: the map settings of the author's own TAS tools (surf-tas, not public; 'source' names the file there), checked against the records. align.known_start uses them; a run counts only if its finish and its start both match. Not here: surf_liminal_b1 (its boxes there miss the official times by 300-600 ms on every run), surf_princessburglar_b26 (a teleport start), surf_unitfarmer2 (no settings).",
+ "surf_demise_b1": {
+  "start": {
+   "trigger": [
+    -11216,
+    -4928,
+    14976,
+    -11200,
+    -3008,
+    15680
+   ]
+  },
+  "stop": {
+   "zone": [
+    -13376,
+    6664,
+    -3712,
+    -11210,
+    8696,
+    -2688
+   ]
+  },
+  "source": "surf-tas maps/surf_demise_b1/map.json"
+ },
+ "surf_lostzone_2": {
+  "start": {
+   "button": [
+    1936,
+    -608,
+    -80,
+    1968,
+    -576,
+    -16
+   ]
+  },
+  "stop": {
+   "button": [
+    214,
+    2006,
+    1502,
+    234,
+    2026,
+    1520
+   ]
+  },
+  "source": "surf-tas maps/surf_lostzone_2/map.json"
+ },
+ "surf_quickfizz": {
+  "start": {
+   "button": [
+    -2098,
+    3896,
+    3728,
+    -2052,
+    3942,
+    3792
+   ]
+  },
+  "stop": {
+   "button": [
+    -2384,
+    24,
+    -3392,
+    -2352,
+    56,
+    -3328
+   ]
+  },
+  "source": "surf-tas maps/surf_quickfizz/map.json"
+ },
+ "surf_twizburglar": {
+  "start": {
+   "trigger": [
+    -2824,
+    -752,
+    -1888,
+    -2816,
+    -480,
+    -1696
+   ]
+  },
+  "stop": {
+   "button": [
+    568,
+    3288,
+    3312,
+    632,
+    3368,
+    3408
+   ]
+  },
+  "source": "surf-tas maps/surf_twizburglar/map.json"
+ },
+ "surf_nubophobia": {
+  "start": {
+   "button": [
+    -1696,
+    -3568,
+    3488,
+    -1656,
+    -3536,
+    3520
+   ]
+  },
+  "stop": {
+   "zone": [
+    2572,
+    -3880,
+    -3425,
+    2956,
+    -3872,
+    -3097
+   ]
+  },
+  "source": "surf-tas maps/surf_nubophobia/map.json"
+ }
+}

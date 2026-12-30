@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Signed in</title>
+<style>body { font: 16px/1.5 system-ui, sans-serif; background: #0e1116; color: #e6e9ee; display: grid; place-items: center; height: 90vh; text-align: center; }</style>
+<!-- the sign-in window of an editor on your own computer (serve.py) ends here: it passes the one-time code to the editor's page (cloud.js) -->
+<div><h1>Signed in</h1><p>Your runs are saved to your account now. You can close this window.</p></div>
+<script>
+const code = location.hash.slice(1);
+history.replaceState(null, "", location.pathname);
+if (/^[A-Za-z0-9_-]{43}$/.test(code)) new BroadcastChannel("surfcompare-cloud").postMessage({ code });
+setTimeout(() => close(), 300);
+</script>
+</html>

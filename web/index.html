@@ -1,0 +1,485 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Surf Compare</title>
+<style>
+:root {
+  --bg: #0e1116; --panel: #161b22; --panel2: #1d232c; --line: #2b333e; --text: #e6edf3; --muted: #8b949e;
+  --accent: #4dd2ff; --good: #3fdc7a; --bad: #ff6b6b;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+  font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+#app { display: grid; grid-template-columns: 330px minmax(0, 1fr); grid-template-rows: 1fr auto; height: 100vh; }
+#app.editing { grid-template-columns: 370px minmax(0, 1fr); }
+#app.editing.opt { grid-template-columns: 370px minmax(0, 1fr) 350px; } #app.noside.opt { grid-template-columns: 0 minmax(0, 1fr) 350px; }
+#app.noside { grid-template-columns: 0 minmax(0, 1fr); } #app.noside #side { display: none; }
+#side { grid-column: 1; grid-row: 1 / 3; background: var(--panel); border-right: 1px solid var(--line); overflow-y: auto; padding: 12px; }
+/* the optimizer, beside the map; in a narrow window over the side panel instead */
+#te_side { display: none; grid-column: 3; grid-row: 1 / 3; background: var(--panel); border-left: 1px solid var(--line); overflow-y: auto; padding: 12px; } #app.editing.opt #te_side { display: block; }
+@media (min-width: 801px) and (max-width: 1150px) { #app.editing.opt, #app.noside.opt { grid-template-columns: 370px minmax(0, 1fr); } #te_side { grid-column: 1; z-index: 5; border-left: 0; border-right: 1px solid var(--line); } }
+#view { position: relative; overflow: hidden; min-height: 0; min-width: 0; grid-column: 2; grid-row: 1; }
+#bottom { grid-column: 2; grid-row: 2; }
+#view canvas { touch-action: none; display: block; width: 100%; height: 100%; }
+#bottom { background: var(--panel); border-top: 1px solid var(--line); display: flex; flex-direction: column; min-width: 0;
+  max-height: 60vh; overflow-y: auto; }
+.panel { border-top: 1px solid var(--line); display: flex; flex-direction: column; flex-shrink: 0; }
+.panel.hidden { display: none; }
+.phead { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; padding: 3px 10px; color: var(--muted); font-size: 11px;
+  text-transform: uppercase; letter-spacing: .6px; }
+.phead select { width: auto; padding: 1px 4px; font-size: 11px; text-transform: none; letter-spacing: 0; }
+.graph { height: 118px; width: 100%; display: block; cursor: crosshair; }
+#statsbox { overflow: auto; max-height: 34vh; min-height: 48px; padding: 0 10px 6px; resize: vertical; }
+#statsbox.vsplits #stats, #statsbox.vdetails #splits, #statsbox.vdetails + .shint, #statsbox.vramps > table, #statsbox:not(.vramps) #rampbox { display: none; }
+.phead .seg { display: inline-flex; } .phead .seg button { padding: 1px 8px; font-size: 11px; text-transform: none; letter-spacing: 0; border-radius: 0; }
+.phead .seg button:first-child { border-radius: 5px 0 0 5px; } .phead .seg button:last-child { border-radius: 0 5px 5px 0; margin-left: -1px; }
+#splits { border-collapse: separate; border-spacing: 0; font-variant-numeric: tabular-nums; }
+#splits th, #splits td { padding: 2px 8px; white-space: nowrap; border-bottom: 1px solid var(--line); text-align: right; }
+#splits thead th { position: sticky; top: 0; z-index: 2; background: var(--panel); color: var(--muted); font-weight: 500;
+  max-width: 110px; overflow: hidden; text-overflow: ellipsis; }
+#splits thead th.ref { color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); }
+#splits tbody th { position: sticky; left: 0; z-index: 1; background: var(--panel); text-align: left; font-weight: 500; color: var(--muted); }
+#splits thead th:first-child { left: 0; z-index: 3; text-align: left; }
+#splits tbody th.sel { color: var(--accent); }
+#splits td.best { box-shadow: inset 0 -2px 0 #ffd23f; font-weight: 700; }
+#splits td.ref { color: var(--muted); } #splits td.miss { color: var(--muted); opacity: .6; }
+#splits td.bcol { color: var(--muted); border-left: 1px solid var(--line); text-align: left; }
+#splits tr.tot th, #splits tr.tot td { border-top: 2px solid var(--line); }
+#splits .gnum { cursor: pointer; font-size: 11px; line-height: 15px; }
+.shint { padding: 0 10px 4px; font-size: 11px; }
+/* two runs, ramp by ramp: the table, and the picked ramp beside it (under it on a phone) */
+#statsbox.vramps { overflow: hidden; height: 34vh; display: flex; }
+#rampbox { display: flex; gap: 14px; flex: 1; min-width: 0; min-height: 0; } #rampbox.empty { display: none; }
+#rampscroll { overflow: auto; flex: 0 1 auto; min-width: 0; }
+#ramps { border-collapse: separate; border-spacing: 0; font-variant-numeric: tabular-nums; }
+#ramps th, #ramps td { padding: 2px 8px; white-space: nowrap; border-bottom: 1px solid var(--line); text-align: right; }
+#ramps thead th { position: sticky; top: 0; z-index: 2; background: var(--panel); color: var(--muted); font-weight: 500; }
+#ramps tbody th { position: sticky; left: 0; z-index: 1; background: var(--panel); padding: 0; }
+#ramps th:first-child { text-align: left; } #ramps thead th:first-child { left: 0; z-index: 3; }
+#ramps tbody button { width: 100%; background: none; border: 0; border-radius: 0; padding: 2px 8px; text-align: left; }
+#ramps tr[data-k] { cursor: pointer; } #ramps tr[data-k]:hover td, #ramps tr.sel td, #ramps tr.sel th { background: var(--panel2); }
+#ramps tr.sel th { box-shadow: inset 3px 0 0 var(--accent); }
+#ramps .bar { width: 90px; min-width: 90px; position: relative; padding: 0; } #ramps .bar i { position: absolute; top: 5px; bottom: 5px; }
+#ramps .bar::after { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: var(--muted); opacity: .5; }
+#ramps .lose { left: 50%; background: var(--bad); border-radius: 0 3px 3px 0; } #ramps .gain { right: 50%; background: var(--good); border-radius: 3px 0 0 3px; }
+#rampviews { display: flex; gap: 14px; flex: 1 1 380px; min-width: 300px; } #rampviews figure { margin: 0; flex: 1; min-width: 0; display: flex; flex-direction: column; }
+#rampviews figcaption { color: var(--muted); font-size: 11px; line-height: 1.5; } #rampviews canvas { flex: 1; min-height: 0; height: 0; width: 100%; display: block; }
+#rHeight, #rSpeed { cursor: crosshair; }
+#stats { border-collapse: collapse; width: 100%; }
+#stats td, #stats th { padding: 2px 6px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+#stats th { color: var(--muted); font-weight: 500; text-align: right; } #stats th:first-child { text-align: left; }
+#stats tr.sec td { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .6px; padding-top: 6px; }
+.modal { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center;
+  z-index: 10; }
+.modal.hidden { display: none; }
+.modal .mbox { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; width: min(560px, 94vw);
+  max-height: 88vh; overflow-y: auto; padding: 14px 18px 18px; }
+.modal .mhead { display: flex; justify-content: space-between; align-items: center; font-size: 15px; font-weight: 600; }
+.modal .mhead button { padding: 2px 10px; }
+.modal h2 { margin-top: 14px; }
+#games { display: flex; margin-bottom: 6px; } #games.hidden { display: none; }
+#games button { flex: 1; border-radius: 0; } #games button:first-child { border-radius: 6px 0 0 6px; } #games button:last-child { border-radius: 0 6px 6px 0; margin-left: -1px; }
+#games button.on { background: #17333f; position: relative; font-weight: 600; }
+#maprow { display: flex; gap: 6px; }
+#mappick { position: relative; flex: 1; min-width: 0; }
+#mapbtn { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 6px; text-align: left; font-weight: 600; }
+#mapname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #mapbtn .caret { color: var(--muted); font-weight: 400; }
+#mappanel { position: absolute; left: 0; right: 0; top: calc(100% + 4px); background: var(--panel); border: 1px solid var(--accent);
+  border-radius: 8px; z-index: 20; padding: 6px; box-shadow: 0 8px 24px rgba(0,0,0,.5); }
+#mappanel.hidden { display: none; }
+#mapq { width: 100%; background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font: inherit; }
+#maplist { max-height: min(60vh, 420px); overflow-y: auto; margin-top: 6px; }
+.mrow { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 5px; cursor: pointer; }
+.mrow.act { background: var(--panel2); box-shadow: inset 0 0 0 1px var(--accent); } .mrow.cur span:first-child { color: var(--accent); }
+.mrow .tag { font-size: 10px; border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; color: var(--muted); }
+.msec { font-size: 10px; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); padding: 6px 8px 2px; }
+#mapcount { padding: 4px 8px 0; font-size: 11px; }
+#addmap label.row { display: grid; grid-template-columns: 110px 1fr; gap: 8px; align-items: center; margin-top: 8px; color: var(--muted); }
+#addmap input[type=text] { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 6px;
+  padding: 5px 8px; font: inherit; width: 100%; }
+#am_log { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; margin: 10px 0 0;
+  max-height: 260px; overflow: auto; font: 11px/1.45 ui-monospace, monospace; white-space: pre-wrap; display: none; }
+#am_state.bad { color: var(--bad); } #am_state.good { color: var(--good); }
+#settings .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+.gainkey { display: inline-flex; align-items: center; gap: 5px; margin-left: 4px; font-size: 11px; color: var(--muted); white-space: nowrap; } .gainkey i { font-style: normal; }
+.gainkey b { width: 64px; height: 6px; border-radius: 3px; background: linear-gradient(90deg, #ff2e33, #dbdee6, #1ad94d); }
+#settings ul.hint { margin: 4px 0; padding-left: 18px; } #settings ul.hint li { margin: 2px 0; }
+kbd { background: var(--panel2); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; font: 11px/1.5 ui-monospace, monospace; color: var(--text); }
+h1 { font-size: 15px; margin: 0 0 10px; letter-spacing: .3px; }
+h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .8px; color: var(--muted); margin: 16px 0 6px; font-weight: 600; }
+select, button { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; font: inherit; }
+button { cursor: pointer; } button:hover { border-color: var(--accent); }
+select { width: 100%; }
+label.chk.allruns { margin: 0; padding: 3px 4px; } label.allruns.hidden { display: none; }
+.runs { width: 100%; border-collapse: collapse; }
+.runs td { padding: 3px 4px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.runs td.name { max-width: 130px; overflow: hidden; text-overflow: ellipsis; }
+.runs tr.off td { opacity: .45; }
+.sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -2px; }
+.num { font-variant-numeric: tabular-nums; text-align: right; }
+.muted { color: var(--muted); }
+.pos { color: var(--bad); } .neg { color: var(--good); }
+#place table { width: 100%; border-collapse: collapse; }
+#place td, #place th { padding: 3px 4px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+#place th { color: var(--muted); font-weight: 500; text-align: right; } #place th:first-child { text-align: left; }
+.hint { color: var(--muted); font-size: 12px; }
+.hint a { color: var(--accent); }
+#controls { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; padding: 6px 10px; border-bottom: 1px solid var(--line); }
+#controls input[type=range] { flex: 1 1 160px; min-width: 60px; } #toggles { flex-wrap: wrap; }
+#clock { font-variant-numeric: tabular-nums; min-width: 64px; text-align: right; }
+#topleft { position: absolute; left: 10px; top: 10px; display: flex; gap: 6px; align-items: flex-start; max-width: calc(100% - 720px); min-width: 180px; }
+#topleft, #viewbtns { pointer-events: none; } #topleft button, #viewbtns > *, #status[title]:not([title=""]) { pointer-events: auto; }   /* the gaps are the view */
+#sideshow { display: none; } #app.noside #sideshow { display: inline-block; }
+#status { background: rgba(14,17,22,.8); padding: 4px 8px; border-radius: 6px; color: var(--muted); }
+/* filled from the right, the run picker last: when it comes up nothing else moves (the eyes button stays under the mouse) */
+#viewbtns { position: absolute; right: 10px; top: 10px; display: flex; flex-direction: row-reverse; gap: 6px; flex-wrap: wrap; }
+#setbtn { order: 1; } #viewbtns .visrow { order: 2; } #eyesbtn { order: 3; } #fmode { order: 4; } #frun { order: 5; }
+#viewbtns .visrow { margin-top: 0; } #viewbtns .visrow button { flex: none; padding: 5px 8px; font-size: 13px; }
+.ptog { padding: 3px 7px; font-size: 12px; white-space: nowrap; }
+h1 { display: flex; justify-content: space-between; align-items: center; } h1 button { padding: 1px 8px; font-size: 12px; }
+#gedit { margin-top: 8px; padding: 6px 8px; border: 1px solid var(--accent); border-radius: 6px; }
+#gedit input { width: 64px; background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: 1px 4px; font: inherit; }
+.gnum.sel { border-color: var(--accent); color: var(--accent); }
+#viewbtns select { width: auto; max-width: 140px; }
+#updbar { position: absolute; left: 50%; top: 52px; transform: translateX(-50%); background: var(--panel); border: 1px solid var(--accent);
+  border-radius: 8px; padding: 5px 8px 5px 12px; display: flex; gap: 8px; align-items: center; z-index: 3; white-space: nowrap; }
+#updbar.hidden { display: none; } #updbar button { padding: 2px 8px; }
+.visrow { display: flex; gap: 4px; margin-top: 8px; } .visrow button { flex: 1; padding: 3px 4px; font-size: 12px; }
+button.on { border-color: var(--accent); color: var(--accent); }
+.gnum { display: inline-block; min-width: 18px; padding: 0 4px; border: 2px solid #ffd23f; border-radius: 9px; text-align: center; font-weight: 600; }
+#live { position: absolute; left: 10px; bottom: 10px; background: rgba(14,17,22,.8); padding: 4px 8px; border-radius: 6px;
+  font-variant-numeric: tabular-nums; pointer-events: none; overflow: hidden; }
+#live.hidden { display: none; }
+#frun.hidden { display: none; }
+#keys { position: absolute; left: 10px; top: 52px; background: rgba(14,17,22,.8); padding: 6px 8px; border-radius: 6px;
+  pointer-events: none; font-size: 12px; font-variant-numeric: tabular-nums; }
+#keys.hidden, #keys:empty { display: none; }
+.boxx { position: absolute; top: 3px; right: 3px; padding: 0 6px; border: 0; background: none; color: var(--muted); font-size: 15px; line-height: 20px; pointer-events: auto; } .boxx:hover { color: var(--text, #fff); }
+#keys .kname { padding-right: 18px; color: var(--muted); margin-bottom: 4px; white-space: nowrap; }
+#keys .krow { display: flex; gap: 3px; justify-content: center; margin-top: 3px; }
+#keys .k { min-width: 26px; padding: 3px 5px; border: 1px solid var(--line); border-radius: 4px; text-align: center; color: var(--muted); }
+#keys .k.wide { min-width: 52px; } #keys .k.on { background: var(--accent); border-color: var(--accent); color: #0e1116; font-weight: 600; }
+#keys .kstate { margin-top: 4px; color: var(--muted); text-align: center; white-space: nowrap; }
+#live th { color: var(--muted); font-weight: 500; text-align: right; padding: 0 6px; } #live th:first-child { text-align: left; }
+#live td { text-align: right; padding: 0 6px; white-space: nowrap; } #live td:first-child { text-align: left; }
+/* the TAS editor (only with it open: #app.editing / .tehud) */
+#tased { margin-top: 12px; }
+.teui button { padding: 4px 8px; font-size: 12px; }
+.teui input[type=number], .teui input[type=text] { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; font: inherit; }
+.teui input[type=number] { width: 84px; }
+.teui select { padding: 4px 6px; font-size: 12px; }
+.teui .chk { margin-top: 0; }
+#te_top { display: flex; align-items: flex-start; gap: 6px; }
+#te_times { flex: 1; min-width: 0; display: flex; gap: 14px; align-items: baseline; flex-wrap: wrap; font-variant-numeric: tabular-nums; }
+#te_times .big { font-size: 22px; font-weight: 600; line-height: 1.2; } #te_times .big.none { font-size: 16px; color: var(--muted); }
+#te_times small { color: var(--muted); font-size: 11px; margin-right: 4px; }
+#te_state { color: var(--muted); font-size: 11px; }
+#te_status { font-size: 12px; color: var(--muted); margin-top: 4px; } #te_status:empty { display: none; } #te_status button { padding: 1px 8px; }
+#te_status.bad, #te_note.bad, #te_opt .hint.bad { color: var(--bad); }
+#te_cloud { font-size: 12px; margin-top: 6px; display: flex; gap: 4px 6px; align-items: center; flex-wrap: wrap; } #te_cloud:empty { display: none; } #te_cloud .good { color: var(--good); } #te_cloud .bad { color: var(--bad); } #te_cloud button { margin-left: auto; }
+#te_tabs { display: grid; grid-template-columns: repeat(3, 1fr) auto; gap: 4px; margin: 10px 0; border-bottom: 1px solid var(--line); }
+#te_tabs [data-tab] { background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; color: var(--muted); padding: 6px 0; font-size: 13px; }
+#te_tabs [data-tab]:hover { color: var(--text); } #te_tabs [data-tab].on { color: var(--text); border-bottom-color: #ff4fd8; font-weight: 600; }
+.tepane { display: none; } .tepane.on { display: block; }
+.tecard { border: 1px solid var(--line); border-radius: 8px; padding: 10px; margin-top: 8px; }
+.tecard h3, .tepane h3 { font-size: 13px; margin: 0 0 8px; font-weight: 600; } .tepane > h3 { margin-top: 14px; } .tepane > h3:first-child { margin-top: 0; }
+.tecard ol { margin: 8px 0 0; padding-left: 18px; color: var(--muted); font-size: 12px; } .tecard ol li { margin: 3px 0; } .tecard ol b { color: var(--text); font-weight: 500; }
+.tefield { display: grid; grid-template-columns: 62px 1fr; gap: 6px; align-items: center; margin-top: 8px; font-size: 12px; }
+.tefield > span:first-child { color: var(--muted); }
+.tefield .ctl { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; min-width: 0; }
+.tefield .ctl select { flex: 1; min-width: 0; }
+#tased #te_brname { flex: 1; min-width: 0; width: 0; } #te_ab { margin-bottom: 10px; }
+.teab { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; margin-bottom: 6px; } .teab .num { text-align: left; }
+.tegrid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; } .tegrid.three { grid-template-columns: repeat(3, 1fr); }
+.tegrid button, .teline button { display: flex; justify-content: space-between; align-items: center; gap: 6px; text-align: left; }
+.teline { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 8px; }
+.teui button i { font: 11px/1 ui-monospace, Consolas, monospace; color: var(--muted); }
+.teui button.on { background: #17333f; } .teui button.on i { color: inherit; }
+.teui button.main { background: #ff4fd8; border-color: #ff4fd8; color: #1a0715; font-weight: 600; } .teui button.main:disabled { opacity: .4; }
+.teui button:disabled { opacity: .45; cursor: default; }
+#te_listhead { margin-top: 14px; display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+#tased #te_fold { flex: 1; display: flex; gap: 6px; padding-left: 0; border: 0; background: none; color: var(--muted); text-align: left; } #tased #te_fold:hover { color: var(--text); }
+#te_segwrap.hidden { display: none; }
+#te_segwrap { max-height: 218px; overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; margin-top: 6px; }
+.tesegs { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+.tesegs th { color: var(--muted); font-weight: 500; text-align: left; position: sticky; top: 0; background: var(--panel); }
+.tesegs th.num { text-align: right; }
+.tesegs td, .tesegs th { padding: 4px 6px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.tesegs tr:last-child td { border-bottom: 0; }
+.tesegs tr[data-f] { cursor: pointer; } .tesegs tr[data-f]:hover td { background: var(--panel2); }
+.tesegs tr.part td { background: #26241c; } .tesegs tr.sel td { background: #3a3520; } .tesegs tr.now td:first-child { box-shadow: inset 3px 0 0 #ff4fd8; }
+.tesegs .sd { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
+#te_keys, #te_keylist { width: 100%; border-collapse: collapse; font-size: 12px; } #te_keys td, #te_keylist td { padding: 3px 4px; vertical-align: top; } #te_keys td:first-child, #te_keylist td:first-child { white-space: nowrap; width: 92px; }
+#tased.css .cs16, #tased.css #te_demo, #tased:not(.css) .csonly, #tased:not(.css) #te_inputs { display: none; }
+.tepane ol.hint { padding-left: 18px; margin: 4px 0; }
+#te_ingame { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 10px; width: min(600px, 94vw); max-height: 88vh; overflow-y: auto; padding: 0; outline: none; }
+#te_ingame::backdrop { background: rgba(0,0,0,.55); } #te_ingame .in { padding: 14px 18px 18px; font-size: 13px; line-height: 1.5; } #te_ingame a { color: var(--accent); }
+#te_ingame .mhead { display: flex; justify-content: space-between; align-items: center; font-size: 15px; font-weight: 600; } #te_ingame .mhead button { padding: 2px 10px; }
+#te_ingame ol { margin: 6px 0; padding-left: 20px; } #te_ingame li { margin: 6px 0; } #te_ingame .hint { font-size: 13px; margin: 8px 0; } #te_ingame h2 { margin-top: 14px; }
+#te_ingame .warn { border-left: 3px solid var(--bad); padding: 4px 10px; margin: 10px 0; }
+#te_ingame .cmd { display: flex; gap: 8px; align-items: center; margin-top: 6px; } #te_ingame .cmd code { flex: 1; min-width: 0; overflow-wrap: anywhere; background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font: 12px/1.4 ui-monospace, Consolas, monospace; }
+#te_ingame dl { margin: 6px 0 0; } #te_ingame dt { font-weight: 600; margin-top: 8px; } #te_ingame dd { margin: 0; color: var(--muted); }
+#te_opt progress { flex: 1; } #te_opt input[type=range] { flex: 1; min-width: 100px; }
+.ophead { display: flex; align-items: center; gap: 8px; font-size: 12px; font-variant-numeric: tabular-nums; } .ophead b { font-size: 14px; } .ophead .muted { flex: 1; } .opres { margin-top: 14px; }
+#to_set { margin-top: 10px; border: 1px solid var(--line); border-width: 1px 0; padding: 7px 0; font-size: 12px; } #to_set summary { cursor: pointer; color: var(--muted); } #to_set summary:hover { color: var(--text); }
+.opgo { flex-wrap: nowrap; } .teui .opgo .main { flex: 1; justify-content: center; padding: 8px; } .teui .main i { color: inherit; opacity: .7; } .teui #te_optgo i, .teui .opgo i, .teui .wide i { font-family: inherit; } .opgo select { flex: none; width: 92px; } .teui button.wide { flex: 1; justify-content: center; }
+#te_opt .tefield { grid-template-columns: 58px 1fr; } #te_opt .opend { grid-template-columns: auto 1fr; } .teui .opend button { padding: 4px 7px; } #te_opt .hint { margin-top: 6px; } #to_prog { font-size: 12px; margin-top: 6px; }
+.telimits { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 12px; font-variant-numeric: tabular-nums; } .telimits th { color: var(--muted); font-weight: 500; text-align: left; }
+.telimits td, .telimits th { padding: 2px 4px 2px 0; } .telimits td:first-child { color: var(--muted); } .telimits th:nth-child(n+4) { text-align: right; padding-right: 6px; } .teui .telimits input { width: 60px; padding: 4px 2px 4px 5px; box-sizing: border-box; } .teui .telimits input.set { border-color: #ffb347; }
+.teui .telimits button { width: 100%; padding: 4px 5px; text-align: right; } .teui .telimits [data-limx], .teui .telimits th button { width: auto; padding: 0 6px; }
+.teres { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 4px; font-variant-numeric: tabular-nums; }
+.teres th { color: var(--muted); font-weight: 500; } .teres td, .teres th { padding: 5px 0 5px 4px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; } .teres td:first-child { text-align: left; padding-left: 0; }
+.teres .two td { border-bottom: 0; padding-bottom: 0; } .teres .under td { padding-top: 0; white-space: normal; } #te_opt .teres .hint { margin: 2px 0 0; }
+/* the run's time and its numbers at this moment, against the other runs: always in sight at the top of the panel */
+#te_head { position: sticky; top: -12px; z-index: 3; margin: 0 -12px; padding: 8px 12px; background: var(--panel); border-bottom: 1px solid var(--line); }
+#te_hudt { margin-top: 6px; font-size: 12px; font-variant-numeric: tabular-nums; } #te_hudt:empty { display: none; }
+#te_hudt .ht { display: flex; gap: 8px; align-items: baseline; } #te_hudt .ht b { font-size: 14px; } #te_hudt .ht span { color: var(--muted); }
+#te_hudt .ht button { padding: 0 7px; } #te_hudt .ht button:first-of-type { margin-left: auto; }
+#te_hudt table { width: 100%; border-collapse: collapse; margin-top: 2px; }
+#te_hudt td, #te_hudt th { padding: 1px 0 1px 6px; text-align: right; white-space: nowrap; }
+#te_hudt th { color: var(--muted); font-weight: 500; font-size: 11px; }
+#te_hudt td:first-child, #te_hudt th:first-child { padding-left: 0; text-align: left; max-width: 112px; overflow: hidden; text-overflow: ellipsis; }
+#te_hudt tr.d td { font-weight: 600; padding-bottom: 4px; } #te_hudt tr.d td:first-child { padding-left: 16px; }
+#te_hudt tr.at td { max-width: none; color: var(--muted); font-size: 11px; padding-top: 2px; }
+#te_hudt .good { color: var(--good); } #te_hudt .bad { color: var(--bad); }
+/* what the last edit, key or drag did, over the view */
+#te_note { display: none; background: rgba(14,17,22,.88); border-radius: 8px; padding: 6px 12px; pointer-events: none; font-size: 12px; max-width: 440px; }
+#app.tehud #te_note:not(:empty) { display: block; }
+#app.tehud #status, #app.tehud #live, #app.tehud button[data-panel=live] { display: none; }
+#app.tehud #topleft { max-width: none; } #app.tehud #viewbtns { max-width: calc(100% - 510px); }
+/* with the editor open, the viewer's lists fold away under their titles */
+#app.editing .fold > h2 { cursor: pointer; } #app.editing .fold > h2::after { content: " ▸"; } #app.editing .fold.open > h2::after { content: " ▾"; }
+#app.editing .viewonly { display: none; }
+#app.editing .fold:not(.open) > :not(h2) { display: none; }
+label.chk { display: flex; gap: 6px; align-items: center; margin-top: 6px; color: var(--muted); }
+/* a view too narrow for the table and the buttons side by side: what an edit does is told at the bottom */
+#app.narrow.tehud #viewbtns { max-width: none; } #app.narrow.tehud #topleft { top: auto; bottom: 10px; }
+#app.narrow.tehud #keys { display: none; }
+@media (max-width: 800px) {
+  #app, #app.editing, #app.noside, #app.editing.opt, #app.noside.opt { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 55vh auto; height: auto; }
+  #app.noside { grid-template-rows: 55vh auto; }
+  #view, #bottom, #te_side { grid-column: auto; grid-row: auto; } #te_side { order: 1; border-left: 0; border-top: 1px solid var(--line); padding: 10px 16px; } #bottom { order: 2; }
+  #statsbox.vramps { height: auto; max-height: none; } #rampbox { flex-direction: column; } #rampscroll { max-height: 40vh; }
+  #rampviews { min-width: 0; flex: none; height: 240px; }
+  #te_head { top: 0; margin: 0 -16px; padding: 8px 16px; }
+  #side { grid-column: auto; grid-row: auto; border-right: 0; border-bottom: 1px solid var(--line); padding: 10px 16px; }
+}
+@media (max-height: 500px) { #bottom { max-height: 45vh; } }      /* a phone on its side */
+@media (pointer: coarse) {              /* fingers; and iOS zooms the page into a smaller field */
+  input, select, .teui input[type=number], .teui input[type=text], .teui select { font-size: 16px; }
+  button, .teui button { min-height: 36px; } .runs input[type=checkbox], .allruns input { width: 22px; height: 22px; }
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="side">
+    <h1>Surf Compare <button id="sidehide" title="Hide this panel (☰ panel at the top left of the view brings it back)">◀</button></h1>
+    <div id="games" class="hidden" role="group" aria-label="Game"><button data-game="cs16" title="Counter-Strike 1.6 maps">CS 1.6</button><button data-game="css" title="Counter-Strike: Source maps">CS:S</button></div>
+    <div id="maprow"><div id="mappick">
+        <button id="mapbtn" title="Pick a map (keys: / or M)" aria-haspopup="listbox"><span id="mapname">loading…</span><span class="caret">▾</span></button>
+        <div id="mappanel" class="hidden"><input type="text" id="mapq" placeholder="search maps…" spellcheck="false" autocomplete="off">
+          <div id="maplist" role="listbox"></div><div id="mapcount" class="hint"></div></div></div>
+      <button id="addbtn" style="display:none" title="Add a map from Surf Gateway, or update one with its current leaderboard">+ add map</button></div>
+    <div id="tased" class="teui" style="display:none">
+      <div id="te_head"><div id="te_top"><div id="te_times"></div><span id="te_state"></span>
+        <button id="te_undo" title="Undo (Z)">↶</button><button id="te_redo" title="Redo (Y)">↷</button></div>
+      <div id="te_hudt"></div></div>
+      <div id="te_status">loading…</div>
+      <div id="te_cloud"></div>
+      <div id="te_tabs"><button data-tab="edit" class="on">Edit</button><button data-tab="file">Files</button><button data-tab="keys">Keys</button><button id="te_optgo" title="Open or close the optimizer beside the map (O)">optimize <i>O</i></button></div>
+      <div class="tepane on" id="te_p_edit">
+        <div class="tefield"><span>branch</span><div class="ctl"><select id="te_branch" title="Your versions of the run on this map. They are kept as you edit"></select><input type="text" id="te_brname" maxlength="40" spellcheck="false" aria-label="Name of the branch" style="display:none">
+          <button id="te_brnew" title="A copy of this branch, to try something else. This one stays as it is">new</button><button id="te_brren" title="Give this branch another name">rename</button><button id="te_brdel" title="Delete this branch and its edits">delete</button></div></div>
+        <div class="tefield" id="te_abrow"><span>A/B test</span><div class="ctl"><button id="te_abgo" title="Try a small change on a copy, next to the run as it is now. Then keep the one you want">try a change</button></div></div>
+        <div class="tecard" id="te_ab" style="display:none"><h3>A/B test</h3>
+          <div class="teab"><button id="te_aba"></button><span class="num" id="te_abat"></span><button id="te_abka" title="Drop B and go back to the run as it was">keep A</button></div>
+          <div class="teab"><button id="te_abb"></button><span class="num" id="te_abbt"></span><button id="te_abkb" title="B takes the place of A">keep B</button></div>
+          <div class="hint" id="te_abhint"></div></div>
+        <div class="tefield" id="te_baserow"><span>start from</span><div class="ctl"><select id="te_base" title="The run your edits apply to. Unsaved edits are saved first (Files tab)"></select></div></div>
+        <div class="tefield csonly" id="te_startrow"><span>start</span><div class="ctl"></div></div>
+        <div id="te_start"></div>
+        <div id="te_seg"></div>
+        <div class="tefield"><span>compare</span><div class="ctl"><select id="te_cmp" title="The run in the table at the top of this panel, next to the WR"></select></div></div>
+        <div class="tefield"><span>line color</span><div class="ctl"><label class="chk" title="Red where the run loses speed, grey where it gains nothing, green where it strafes as well as possible; a red number is the speed lost in one hit. Speed that comes from falling doesn't count. Off: one color"><input type="checkbox" id="te_gains"> speed <span class="gainkey"><i>losing</i><b></b><i>best strafe</i></span></label></div></div>
+        <div id="te_listhead"><button id="te_fold" title="Show or hide the list of segments (remembered)" aria-expanded="true"><i>▾ hide</i><span id="te_count"></span></button><button id="te_here" title="Pick the segment the playback is in">pick current</button></div>
+        <div id="te_segwrap"><table id="te_segs" class="tesegs"></table></div>
+      </div>
+      <div class="tepane" id="te_p_file">
+        <div id="te_acc"><h3>Your account</h3>
+        <div class="hint" id="te_account"></div>
+        <div class="teline" id="te_verrow"><select id="te_vers" title="How this branch was earlier, and the branches and saves you deleted on this map" style="flex:1;min-width:0"></select><button id="te_verget" title="Opens it as a new branch. What you are editing stays as it is">bring back</button></div>
+        <div class="teline"><button id="te_signout">sign out</button></div></div>
+        <h3>Save</h3>
+        <div class="teline"><input type="text" id="te_name" placeholder="name" maxlength="60" spellcheck="false" style="flex:1;min-width:0"><button id="te_save">save</button></div>
+        <div class="teline"><select id="te_saves" style="flex:1;min-width:0"></select><button id="te_open">open</button><button id="te_delsave" title="Delete the saved edits picked">delete</button></div>
+        <h3>Open a script</h3>
+        <div class="teline"><button id="te_openfile">open an .hltas file…</button><input type="file" id="te_file" accept=".hltas,.txt" style="display:none"><span class="muted">or drop it on the page</span></div>
+        <h3>Take it with you</h3>
+        <div class="tegrid"><button id="te_export" title="The edited script, to play in the game with Bunnymod XT">download .hltas</button>
+          <button id="te_demo" title="A demo of the sim's run, to watch in plain Counter-Strike 1.6. Experimental">download .dem</button>
+          <button id="te_inputs" title="The run's keys and view angles, for the replay plugin on your own CS:S server">download for CS:S</button>
+          <button id="te_link" title="A link that holds your edits">copy link</button>
+          <button id="te_reset" title="Back to the start script (redo brings your edits back)">start over</button></div>
+        <div class="csonly"><h3>Watch it in the game</h3>
+        <ol class="hint">
+          <li>Put the .inputs file in your own test server's <kbd>cstrike/addons/sourcemod/data/surfcompare</kbd> folder.</li>
+          <li>Join the server on this map and type in the console: <kbd>sm_tas_play &lt;name&gt;</kbd></li></ol></div>
+        <div class="cs16"><h3>Play it in the game</h3>
+        <div class="hint">The .hltas file plays your run in the real Counter-Strike 1.6, with the free tool Bunnymod XT.</div>
+        <div class="teline"><button id="te_howto">show me how, step by step</button></div>
+        <h3>Watch the .dem</h3>
+        <ol class="hint"><li>Put the file in the cstrike folder.</li><li>In the console: <kbd>playdemo &lt;name&gt;</kbd></li></ol></div>
+      </div>
+      <div class="tepane" id="te_p_keys">
+        <h3>On the map</h3>
+        <table id="te_keys"><tr><td>click</td><td>pick the segment there</td></tr>
+          <tr><td>click another run</td><td>its speeds there, in the table (<kbd>←</kbd> <kbd>→</kbd> tick by tick, <kbd>Esc</kbd> back)</td></tr>
+          <tr><td>left-drag</td><td>on the picked segment: make it longer or shorter</td></tr>
+          <tr><td>right-drag</td><td>on the picked segment: bend it (<kbd>Shift</kbd> fine, <kbd>Ctrl</kbd> finer)</td></tr>
+          <tr class="csonly"><td>left-drag the start</td><td>move it (<kbd>Shift</kbd> fine)</td></tr>
+          <tr class="csonly"><td>right-drag the start</td><td>turn it (<kbd>Shift</kbd> fine)</td></tr>
+          <tr><td><kbd>Shift</kbd> click</td><td>pick a range of segments</td></tr>
+          <tr><td><kbd>O</kbd></td><td>open or close the optimizer; without a gate, the next click on the line places it. <kbd>Shift</kbd> <kbd>O</kbd> starts or stops the search</td></tr>
+          <tr><td>its gate</td><td>click it, then drag inside it to move it, an edge or a corner to resize it, wheel turns it, <kbd>Shift</kbd> wheel tilts it, <kbd>Del</kbd> removes it</td></tr>
+          <tr><td><kbd>Esc</kbd></td><td>cancel the drag, or let go of the range</td></tr></table>
+        <h3>On the picked segment</h3>
+        <table id="te_keylist"></table>
+      </div>
+    </div>
+    <div class="fold"><h2>Runs <span class="muted" id="runcount"></span></h2>
+    <label class="chk allruns" title="Show every run, or none: to look at one or two, switch them all off and tick those"><input type="checkbox" id="allruns"> all runs</label>
+    <table class="runs" id="runs"></table></div>
+    <div class="fold viewonly" id="gatefold"><h2>Gates</h2>
+    <div id="place"></div></div>
+    <div class="hint" id="credit" style="margin-top:18px"></div>
+    <div class="hint" style="margin-top:6px">Surf Compare is a fan-made viewer, not part of Surf Gateway. Player names, times
+      and demos belong to Surf Gateway and its players; maps to their authors.</div><!--analytics-note-->
+  </div>
+  <div id="te_side" class="teui" aria-label="Optimizer"><div id="te_opt"></div></div>
+  <div id="view"><div id="topleft"><button id="sideshow" title="Show the panel">☰ panel</button><div id="status">loading…</div><div id="te_note"></div></div>
+    <div id="viewbtns"><select id="fmode" title="Camera: free, behind a run (chase) or through its eyes. Keys: WASD fly (E/Q up/down, Shift faster), F follow / next run, V chase / eyes, Esc free. In chase: drag to look around, wheel = distance, double-click = reset"><option value="">free camera</option><option value="chase">chase</option><option value="eyes">eyes</option></select><select id="frun" class="hidden" title="whose run the camera follows (F: the next one)"></select><button id="eyesbtn" aria-pressed="false" title="Look through the player's eyes; click again to go back to where the camera was">eyes</button>
+      <div class="visrow" title="See through the map: each click goes solid → see-through → hidden (surf ramps stay solid; clicks go through what isn't solid; remembered in this browser)">
+        <button id="vis_walls">walls: solid</button><button id="vis_floors">floors: solid</button><button id="vis_roofs">roofs: solid</button>
+        <button id="textures" title="The map's own pictures (from the map file, the game's texture packs and its model ramps), without the game's lighting. Off: faces coloured by kind (ramps blue, walls brown, floors green)">textures: off</button></div>
+      <button id="setbtn" title="Settings, controls and how the times work">⚙ settings</button></div>
+    <div id="updbar" class="hidden"><span id="updtext"></span><button id="updreload">reload</button><button id="updclose" title="close">×</button></div>
+    <div id="live"></div><div id="keys"></div></div>
+  <div id="bottom">
+    <div id="controls">
+      <button id="play">▶</button>
+      <select id="rate" style="width:auto"><option value="1">1×</option><option value="0.5">0.5×</option><option value="0.25">0.25×</option><option value="0.1">0.1×</option></select>
+      <input type="range" id="scrub" min="0" max="1000" value="0" step="1">
+      <span id="clock">0.000</span>
+      <span id="toggles" style="display:flex;gap:4px">
+        <button class="ptog" data-panel="pSpeed" title="speed by distance along the route">speed graph</button>
+        <button class="ptog" data-panel="pGap" title="time gap to one run, by distance along the route">gap graph</button>
+        <button class="ptog" data-panel="pStats" title="time, distance and speeds per run: the whole run and between gates">stats</button>
+        <button class="ptog" data-panel="keys" title="the keys held at this moment (W A S D, jump, duck) by the followed run, else the fastest selected; the ducked hull and ground / ramp state">keys</button>
+        <button class="ptog" data-panel="live" title="every run's speed, 3D speed, z, vz and energy at this moment (in the 3D view)">now</button></span>
+    </div>
+    <div class="panel" id="pSpeed"><div class="phead">speed (u/s) by distance along the route</div>
+      <canvas class="graph" id="gSpeed"></canvas></div>
+    <div class="panel" id="pGap"><div class="phead">time gap to <select id="cmp"></select>
+      <span>by distance along the route · up = behind</span></div>
+      <canvas class="graph" id="gGap"></canvas></div>
+    <div class="panel" id="pStats"><div class="phead" id="statshead">stats
+      <span class="seg"><button data-sv="splits" title="one row per segment between gates, one column per run: easy to scan with many gates">splits</button><button data-sv="details" title="every run's time, distance, speeds and sync for the whole run and each segment">details</button><button data-sv="ramps" title="two runs, ramp by ramp: where one gains or loses time on the other, with speed, height and line">ramps</button></span>
+      <select id="ramprun" style="display:none;max-width:180px" title="the run to look at"></select>
+      <select id="splitmode" title="what each cell of the splits shows">
+        <option value="seg-d">gap per segment</option><option value="seg-v">time per segment</option>
+        <option value="gate-d">gap at each gate</option><option value="gate-v">time at each gate</option></select>
+      <span>against</span><select id="cmp2" style="max-width:180px" title="the run the gaps are against (the same as the gap graph's)"></select></div>
+      <div id="statsbox" class="vsplits"><table id="stats"></table><table id="splits"></table>
+        <div id="rampbox"><div id="rampscroll"><table id="ramps"></table></div>
+          <div id="rampviews"><figure><figcaption><span id="rampcap"></span> from above</figcaption><canvas id="rTop"></canvas></figure>
+            <figure><figcaption>height (u)</figcaption><canvas id="rHeight"></canvas><figcaption>speed (u/s)</figcaption><canvas id="rSpeed"></canvas></figure></div></div></div>
+      <div class="hint shint" id="splitshint"></div></div>
+  </div>
+</div>
+<div id="addmap" class="modal hidden"><div class="mbox">
+  <div class="mhead">Add or update a map <button id="addclose" title="Close (Esc)">×</button></div>
+  <div class="hint">Type the map's name exactly as in its Surf Gateway address: speedrun.eu/maps/<b>name</b>/records
+    (for example <b>surf_boreas_b3</b>, not surf_boreas). This downloads the leaderboard, the top runs' demos and the map
+    file, and keeps them. A map that's already here is
+    updated with its current leaderboard.</div>
+  <label class="row">map name <input type="text" id="am_map" placeholder="surf_boreas_b3" spellcheck="false"></label>
+  <label class="row">runs <select id="am_top" style="width:auto"><option>5</option><option>10</option><option selected>15</option></select></label>
+  <h2>TAS (optional)</h2>
+  <div class="hint">A TAS run to show on this map, and its time. The file is a run log with 108 bytes per frame (pipeline/tas.py describes
+    the format). Saved in tas.json, so later updates keep it.</div>
+  <label class="row">run log file <input type="text" id="am_tasfile" placeholder="full path to the .bin run log on this computer" spellcheck="false"></label>
+  <label class="row">its time (ms) <input type="text" id="am_tasms" placeholder="36883.1"></label>
+  <div style="margin-top:12px; display:flex; gap:10px; align-items:center"><button id="am_go">build</button><span id="am_state" class="hint"></span></div>
+  <pre id="am_log"></pre>
+</div></div>
+<div id="settings" class="modal hidden"><div class="mbox">
+  <div class="mhead">Settings <button id="setclose" title="Close (Esc)">×</button></div>
+  <h2>Camera</h2>
+  <label class="chk viewonly" title="Flying freely, the camera keeps its distance and angle to a run while it plays, steps or is scrubbed: the run you last clicked, else the fastest"><input type="checkbox" id="camfollow" checked> free camera moves along with the players</label>
+  <label class="chk" title="On: a left drag turns the view where the camera is; Ctrl / Shift + drag pans. Off: a left drag orbits around the point the camera looks at"><input type="checkbox" id="camlook" checked> left drag turns the camera in place</label>
+  <label class="row" title="WASD flying speed; Shift = 4x. Auto = fast on huge maps (boreas, demise, liminal), normal on the rest">fly speed <select id="flyspeed" style="width:auto"><option value="auto">auto</option><option value="normal">normal (900 u/s)</option><option value="fast">fast (3000 u/s, huge maps)</option></select></label>
+  <label class="chk" title="Red where a run loses speed (a bad board, a wall, scraping a ramp), grey where it gains nothing, green where it strafes as well as possible. Speed that comes from falling doesn't count. The players keep their run's colour"><input type="checkbox" id="gainlines"> color the lines by speed gained and lost <span class="gainkey"><i>losing</i><b></b><i>best strafe</i></span></label>
+  <label class="chk" title="A fixed mark on each run's line in its colour: a ring where its timer starts, a square where it stops. Faint = that run's start is estimated (±0.15 s), not found on its own frames"><input type="checkbox" id="timermarks" checked> timer marks on the lines: ○ start, □ stop</label>
+  <label class="chk" title="On a button map, each button's +use reach (64 u from the player's middle to the button) as a see-through shell, start blue, stop green with the button in orange; on a zone map, the start and end zone boxes"><input type="checkbox" id="timerzones" checked> start / stop buttons and their reach (zones on zone maps)</label>
+  <div class="cols">
+    <div>
+      <h2>Map</h2>
+      <label class="chk"><input type="checkbox" id="xray"> lines through walls</label>
+      <label class="chk"><input type="checkbox" id="solid"> draw both sides of faces</label>
+    </div>
+    <div>
+      <h2>Gates</h2>
+      <label class="chk" title="the size of a new gate (and of gates you haven't resized); a selected gate has its own width and height">new gate size <select id="gatesize" style="width:auto;padding:1px 4px">
+        <option value="400">400 u</option><option value="800" selected>800 u</option><option value="1500">1500 u</option><option value="3000">3000 u</option></select></label>
+    </div>
+  </div>
+  <h2>Controls</h2>
+  <ul class="hint">
+    <li><b>Mouse:</b> left-drag turns the camera, right-drag pans, wheel zooms.</li>
+    <li><b>Left click</b> on a run's line (or the map): every player moves to that moment of that run.
+      <b>Right click:</b> a gate there; right-click a gate's number to remove it. On the graphs: the same.</li>
+    <li><b>Gates:</b> left-click a gate's number to select it, then drag inside it to move it, drag its edge dots to
+      resize it (width and height separately), <kbd>Shift</kbd>+drag to slide it along the route. <kbd>Esc</kbd> lets go.</li>
+    <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> fly, <kbd>E</kbd>/<kbd>Q</kbd> up / down, <kbd>Shift</kbd> 4× faster.</li>
+    <li><kbd>/</kbd> or <kbd>M</kbd> pick a map (type to search, <kbd>↑</kbd>/<kbd>↓</kbd>, <kbd>Enter</kbd>).</li>
+    <li><kbd>Space</kbd> play / pause, <kbd>←</kbd>/<kbd>→</kbd> one frame (<kbd>Shift</kbd>: 10) of the followed run, else the fastest.</li>
+    <li><kbd>F</kbd> chase a run / the next one, <kbd>V</kbd> chase ↔ eyes, <kbd>Esc</kbd> free camera (or closes this window).
+      In chase: drag to look around, wheel = distance, double-click = reset.</li>
+  </ul>
+  <h2>About the times</h2>
+  <div class="hint">Positions come from the runs' Surf Gateway demos. Speed is horizontal, computed from the
+    positions. Times at one gate are on each run's own timer. <span id="timing"></span> Gate A → B times never
+    depend on the timer start. The gap graph matches runs by distance along the fastest run's line.</div>
+</div></div>
+<script src="vendor/three.min.js"></script>
+<script src="vendor/OrbitControls.js"></script>
+<script src="core.js"></script>
+<script src="gains.js"></script>
+<script src="ramps.js"></script>
+<script src="app.js"></script>
+<script src="tas/script.js"></script>
+<script src="tas/track.js"></script>
+<script src="tas/demo.js"></script>
+<script src="tas/cmaes.js"></script>
+<script src="tas/opt_score.js"></script>
+<script src="tas/opt_rate.js"></script>
+<script src="tas/opt_curve.js"></script>
+<script src="tas/opt_pool.js"></script>
+<script src="tas/opt_numbers.js"></script>
+<script src="tas/opt_run.js"></script>
+<script src="tas/opt_board.js"></script>
+<script src="tas/opt_gates.js"></script>
+<script src="tas/opt_local.js"></script>
+<script src="tas/edit_keys.js"></script>
+<script src="tas/lines.js"></script>
+<script src="tas/opening.js"></script>
+<script src="tas/ingame.js"></script>
+<script src="tas/branches.js"></script>
+<script src="tas/cloud.js"></script>
+<script src="tas/editor.js"></script>
+<!--analytics-->
+</body>
+</html>

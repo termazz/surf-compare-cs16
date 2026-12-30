@@ -1,0 +1,15 @@
+cache/
+data/
+__pycache__/
+*.pyc
+tas.json
+dist/
+_dist/
+dist_play/
+.wrangler/
+sim/build/
+# other people's maps and runs, and what is made from them
+*.bsp
+*.game.bin
+/*.hltas
+/*.bin

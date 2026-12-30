@@ -1,0 +1,8 @@
+{
+ "surf_ancientmemories": {
+  "file": "C:/path/to/surf-tas/tas/data/ancient/best_server22207.bin",
+  "time_ms": 22207,
+  "label": "TAS",
+  "note": "server timer, valid at sv_maxvelocity 2000"
+ }
+}

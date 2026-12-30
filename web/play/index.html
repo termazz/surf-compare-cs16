@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Playtest a map</title>
+<style>
+:root { --bg: #0e1116; --panel: #161b22; --panel2: #1d232c; --line: #2b333e; --text: #e6edf3; --muted: #8b949e; --accent: #4dd2ff; --good: #3fdc7a; --bad: #ff6b6b; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+.hidden { display: none !important; }
+button, select, input[type=text], input[type=number] { font: inherit; color: var(--text); background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; padding: 6px 12px; }
+button { cursor: pointer; } button:hover { border-color: var(--accent); } button.main { background: var(--accent); border-color: var(--accent); color: #06222c; font-weight: 600; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+#hud { position: fixed; inset: 0; pointer-events: none; font-variant-numeric: tabular-nums; text-shadow: 0 1px 3px #000c; }
+#cross { position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px; border-radius: 50%; background: #fff; box-shadow: 0 0 2px #000; }
+#mid { position: absolute; left: 0; right: 0; bottom: 9vh; text-align: center; }
+#speed { font-size: 34px; font-weight: 700; line-height: 1.1; } #time { font-size: 20px; } #time.done { color: var(--good); } #time small { color: #ffd23f; font-size: 13px; }
+#info { position: absolute; left: 14px; bottom: 12px; font-size: 12px; white-space: pre; color: #dbe4ec; }
+#keys { position: absolute; right: 14px; bottom: 12px; display: grid; grid-template-columns: repeat(3, 30px); gap: 3px; font-size: 11px; text-align: center; }
+#keys i { font-style: normal; border: 1px solid #fff6; border-radius: 4px; padding: 3px 0; background: #0004; } #keys i.on { background: #fffd; color: #000; text-shadow: none; }
+#keys .wide { grid-column: span 3; }
+#look { position: absolute; left: 14px; top: 12px; font-size: 13px; white-space: pre; background: #0a0d12a8; border-radius: 6px; padding: 7px 10px; }
+#diff { font-size: 17px; min-height: 22px; } .ahead { color: var(--good); } .late { color: var(--bad); }
+.note { display: flex; gap: 8px; align-items: center; margin: 6px 0; } .note b { min-width: 20px; text-align: right; } .note input, .note span { flex: 1; min-width: 0; } #buglist { max-height: 300px; overflow: auto; } #buglist b { color: var(--bad); }
+#toast { position: absolute; left: 0; right: 0; top: 12vh; text-align: center; font-size: 17px; transition: opacity .25s; }
+#menu { position: fixed; inset: 0; display: grid; place-items: center; background: #0a0d12b8; overflow: auto; padding: 20px; }
+#menu.first { background: var(--bg); }
+.box { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; width: min(760px, 100%); padding: 20px 24px 24px; }
+h1 { font-size: 20px; margin: 0 0 4px; } h2 { font-size: 14px; margin: 20px 0 8px; }
+p { margin: 6px 0; } .hint { color: var(--muted); font-size: 13px; } .err { color: var(--bad); }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0; }
+#maps { max-height: 220px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; margin: 10px 0; }
+#maps button { display: flex; justify-content: space-between; width: 100%; border: 0; border-radius: 0; background: none; text-align: left; } #maps button:hover, #maps button.cur { background: var(--panel2); }
+#maps span { color: var(--muted); }
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 0 32px; }
+.set { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 4px 0; min-height: 34px; }
+.set input[type=number] { width: 92px; } .set input[type=range] { width: 130px; } .set button { min-width: 92px; padding: 3px 8px; } .set button.wait { border-color: var(--accent); color: var(--accent); }
+#drop { position: fixed; inset: 12px; border: 3px dashed var(--accent); border-radius: 14px; display: grid; place-items: center; font-size: 22px; background: #0a0d12d0; pointer-events: none; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud" class="hidden">
+  <div id="cross"></div>
+  <div id="toast"></div>
+  <div id="look" class="hidden"></div>
+  <div id="mid"><div id="diff"></div><div id="time"></div><div id="speed"></div></div>
+  <div id="info"></div>
+  <div id="keys"><i></i><i data-a="forward">W</i><i></i><i data-a="left">A</i><i data-a="back">S</i><i data-a="right">D</i><i class="wide" data-a="jump">jump</i><i class="wide" data-a="duck">duck</i></div>
+</div>
+<div id="menu" class="first"><div class="box">
+  <h1 id="title">Playtest a map</h1>
+  <p id="say" class="hint">Open a compiled .bsp and surf it here, with the game's movement at 131.5 fps. Files stay on this computer.</p>
+  <div class="row" id="playrow">
+    <button id="play" class="main hidden">Play</button>
+    <button id="full" class="hidden">Play full screen</button>
+    <button id="reload" class="hidden">Reload the map</button>
+  </div>
+  <div class="row">
+    <button id="folder">Open a folder</button>
+    <button id="reopen" class="hidden"></button>
+    <button id="pick">Open a .bsp or .zip</button>
+    <input id="file" type="file" multiple accept=".bsp,.zip,.wad,.mdl,.tga,.json" class="hidden"><input id="dirinput" type="file" webkitdirectory class="hidden">
+    <span class="hint">or drop either one on the page</span>
+  </div>
+  <p class="hint">A folder also gives the map its models, sky and .wad textures: your build folder, or the game's cstrike folder. A .zip can hold them too.</p>
+  <div id="maps" class="hidden"></div>
+  <div id="notes"></div>
+  <div id="locbox" class="hidden"><h2>Savelocs</h2><div class="row" id="locs"></div></div>
+  <div id="bugbox" class="hidden"><h2>Rampbugs</h2><p id="bugsay" class="hint"></p><div id="buglist"></div><div class="row"><button id="bugcopy">Copy as text</button><button id="bugsave">Save as a file</button><button id="bugclear">Remove all</button></div></div>
+  <div id="notebox" class="hidden"><h2>Marked spots</h2><div id="notelist"></div><div class="row"><button id="notecopy">Copy as text</button><button id="notesave">Save as a file</button><button id="noteclear">Remove all</button></div></div>
+  <div id="zonebox" class="hidden"><h2>Timer</h2><p id="zonesay" class="hint"></p><div id="bestbox" class="row hidden"><span id="bestsay"></span><button id="bestdrop">Forget it</button></div>
+    <div class="row"><button data-zone="start">Start zone where I stand</button><button data-zone="end">Finish zone where I stand</button><button id="unstart" class="hidden">Restart at the map's spawn again</button></div></div>
+  <div class="cols">
+    <div><h2>Keys</h2><div id="binds"></div><div class="set"><span></span><button id="defbinds">Default keys</button></div></div>
+    <div><h2>Settings</h2><div id="sets"></div></div>
+  </div>
+</div></div>
+<div id="drop" class="hidden">Drop a .bsp or a folder</div>
+<script src="../vendor/three.min.js"></script>
+<script src="play_sim.js"></script>
+<script src="sim.js"></script>
+<script src="bsp.js"></script>
+<script src="studio.js"></script>
+<script src="solid.js"></script>
+<script src="world.js"></script>
+<script src="bugs.js"></script>
+<script src="game.js"></script>
+<script src="files.js"></script>
+<script src="main.js"></script>
+</body>
+</html>

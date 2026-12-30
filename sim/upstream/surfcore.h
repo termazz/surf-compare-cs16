@@ -1,0 +1,239 @@
+/* surfcore.h — public C API of the surf simulation core (surfcore.dll)
+ *
+ * Contract for the Python layer (python/surfgym) and tests. See docs/03-env-design.md.
+ * All arrays are caller-allocated. All floats are float32. Thread-safety: one SurfSim
+ * may be stepped by one caller at a time; internally steps envs in parallel (OpenMP).
+ *
+ * Action encoding (int32 [num_envs x 6], see docs/03):
+ *   a[0] yaw bin   0..14  -> yaw delta deg = YAW_BINS[a0] scaled so max == yaw_rate_max_deg.
+ *                            ASCENDING: {-10,-7,-4,-2,-1,-0.5,-0.25, 0, 0.25,0.5,1,2,4,7,10}
+ *                            (index 7 = 0 deg, index 14 = +10 deg at default rate)
+ *   a[1] pitch bin 0..6   -> view-pitch delta = PITCH_BINS[a1] scaled so max ==
+ *                            pitch_rate_max_deg; ASCENDING {-1,-.5,-.2,0,.2,.5,1}x rate
+ *                            (index 3 = 0). Positive pitch looks UP. Pitch aims the
+ *                            lidar only — it has no effect on movement physics.
+ *   a[2] forward   0..2   -> forwardmove = {-400, 0, +400}[a2]
+ *   a[3] side      0..2   -> sidemove    = {-400, 0, +400}[a3]
+ *   a[4] jump      0..1   -> IN_JUMP held
+ *   a[5] duck      0..1   -> IN_DUCK held (vanilla duck state machine when phys.enable_duck)
+ *
+ * Observation layout (float32 [num_envs x obs_dim], obs_dim = 15 + lidar_w*lidar_h):
+ *   [0..2]   velocity in local yaw frame / 1000 (forward, left, up)
+ *   [3]      horizontal speed / 1000
+ *   [4..6]   flags: onground, ducked, jump_held (0/1)
+ *   [7,8]    sin(yaw), cos(yaw)  (absolute heading)
+ *   [9]      view pitch / 90
+ *   [10]     previous yaw action delta / yaw_rate_max_deg
+ *   [11]     previous pitch action delta / pitch_rate_max_deg
+ *   [12..14] origin relative to map center / 2000
+ *   [15..]   lidar depth image, lidar_h rows x lidar_w cols, row-major.
+ *            Ray (r, c): pitch offset = +vfov/2 - vfov*(r+.5)/h (row 0 looks up),
+ *            yaw offset = +hfov/2 - hfov*(c+.5)/w (col 0 looks left), offsets
+ *            relative to (yaw, pitch). Value = hit distance / lidar_range,
+ *            1.0 = no hit within range. Point-hull traces from eye height
+ *            (origin + 17 standing / 12 ducked — CS PM_VEC_VIEW values).
+ *   The old spline features are gone from obs (never authored for surf maps);
+ *   spline machinery remains for progress/reward when waypoints are set.
+ */
+#ifndef SURFCORE_H
+#define SURFCORE_H
+
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#if defined(_WIN32)
+#  ifdef SURFCORE_BUILD
+#    define SURF_API __declspec(dllexport)
+#  else
+#    define SURF_API
+#  endif
+#else
+#  define SURF_API __attribute__((visibility("default")))
+#endif
+
+/* usercmd button bits (HLSDK convention) */
+#define SURF_IN_JUMP 2
+#define SURF_IN_DUCK 4
+
+/* Bump on EVERY struct/semantic change. The Python binding refuses to load a
+ * DLL with a different value — a silently stale DLL once read sv_gravity from
+ * a shifted config field and gave the player zero gravity. */
+#define SURF_ABI_VERSION 7
+
+typedef struct SurfPhys {
+    float sv_gravity;         /* 800 */
+    float sv_airaccelerate;   /* 100 (surf standard; engine default 10) */
+    float sv_accelerate;      /* 5   (CS stock) */
+    float sv_friction;        /* 4 */
+    float edgefriction;       /* 2 */
+    float sv_stopspeed;       /* 75  (CS stock) */
+    float sv_maxspeed;        /* 320 */
+    float player_maxspeed;    /* 250 (knife) */
+    float sv_maxvelocity;     /* 2000, clamped per-axis */
+    float sv_stepsize;        /* 18 */
+    float sv_bounce;          /* 1 */
+    int32_t msec;             /* 10 -> frametime = (float)(msec*0.001) */
+    int32_t enable_stamina;   /* 1 = vanilla CS fuser2 */
+    int32_t enable_bhop_cap;  /* 1 = vanilla PM_PreventMegaBunnyJumping (1.2f/0.8) */
+    int32_t enable_duck;      /* 1 = vanilla PM_Duck/PM_UnDuck (docs/07) */
+} SurfPhys;
+
+typedef struct SurfEnvConfig {
+    int32_t num_envs;
+    int32_t max_episode_ticks;      /* truncation */
+    int32_t lookahead_k;            /* 8 */
+    float   lookahead_dt;           /* 0.25 s per lookahead point (arc length = speed*dt) */
+    int32_t spawn_mode;             /* 0 = map spawns; 1 = spline curriculum;
+                                       2 = spawn pool (surf_set_spawn_pool) */
+    float   spawn_curriculum_frac;  /* P(spline spawn) when spawn_mode==1, e.g. 0.99 */
+    float   yaw_rate_max_deg;       /* 10 */
+    float   yaw_jitter_deg;         /* 5 */
+    float   kill_z;                 /* fail below this; <= -1e30f -> auto (map min z - 256) */
+    int32_t water_fail;             /* 1 (default): waterlevel>=2 ends the episode (surf
+                                       training); 0: swimming allowed (play client) */
+    float   pitch_rate_max_deg;     /* 10; max view-pitch delta per tick */
+    int32_t lidar_w;                /* 16; 0 disables the lidar block */
+    int32_t lidar_h;                /* 8 */
+    float   lidar_hfov_deg;         /* 120 */
+    float   lidar_vfov_deg;         /* 90 */
+    float   lidar_range;            /* 2000; depth normalization + max trace length */
+    SurfPhys phys;
+    /* adaptive yaw (0 = off): interpret a[0] as a MULTIPLE of the analytic
+     * optimal-strafe turn rate w* = atan(30/|v_h|) instead of a fixed
+     * deg/tick. At sv_airaccelerate 100 the air impulse is saturated, so the
+     * speed-maximizing wishdir is exactly perpendicular to velocity and the
+     * view must rotate at w* to hold it -- 6.8 deg/tick at 250 u/s but only
+     * 0.57 at 3000. A fixed bin ladder cannot express both, and the gain
+     * window is +-arcsin(30/|v|) (+-0.5 deg at racing speed), so quantization
+     * error costs the whole air-accel term. With this on, "strafe optimally"
+     * is the single constant action k = +-1 at every speed. */
+    int32_t yaw_adaptive;
+} SurfEnvConfig;
+
+/* Full per-env state — POD, for recording/curriculum/debug and single-step drivers.
+ * Will grow duck/waterjump fields when tier-2 replay lands (docs/05). */
+typedef struct SurfState {
+    float origin[3];
+    float velocity[3];
+    float basevelocity[3];
+    float yaw;                /* deg, kept in [0,360) */
+    float pitch;              /* view pitch deg, clamped [-70, +30], + = up; lidar aim
+                                 only. Asymmetric: an all-sky view is a sensor-collapse
+                                 attractor (constant input, zero look-direction gradient) */
+    float fuser2;             /* stamina ms countdown */
+    int32_t base_vel_flag;    /* FL_BASEVELOCITY equivalent */
+    int32_t onground;         /* -1 airborne, else solid index (0 = world) */
+    int32_t oldbuttons;       /* previous cmd buttons (jump edge trigger) */
+    int32_t ducked;           /* reserved; 0 while enable_duck == 0 */
+    int32_t tick;             /* ticks since episode start */
+    int32_t seg_hint;         /* spline segment window anchor */
+    float progress;           /* arc length along spline */
+    float best_progress;
+    int32_t stuck_ticks;      /* consecutive stuck/allsolid ticks (5 -> fail) */
+    int32_t induck;           /* bInDuck: duck transition in progress */
+    float duck_time;          /* flDuckTime ms countdown (1000 at press) */
+    float waterjumptime;      /* ms; > 0 while leaping out of water */
+    float movedir[3];         /* waterjump ledge-push direction (-50 * wall normal) */
+} SurfState;
+
+typedef struct SurfTrace {
+    float endpos[3];
+    float normal[3];          /* faces the motion */
+    float dist;
+    float fraction;           /* 1.0 = clean */
+    int32_t startsolid;
+    int32_t allsolid;
+    int32_t ent;              /* -1 none, 0 world, >0 solid brush entity index */
+} SurfTrace;
+
+typedef struct SurfSim SurfSim;
+
+/* ---- lifecycle ---------------------------------------------------------- */
+SURF_API int32_t  surf_abi_version(void);           /* returns SURF_ABI_VERSION */
+SURF_API SurfSim* surf_create(const char* bsp_path, const SurfEnvConfig* cfg,
+                              char* err, int32_t errlen);   /* NULL on error, err filled */
+SURF_API void     surf_destroy(SurfSim* s);
+SURF_API int32_t  surf_obs_dim(const SurfSim* s);
+SURF_API int32_t  surf_num_envs(const SurfSim* s);
+
+/* Track polyline in map units; >= 2 points. Returns 0 ok, -1 bad input. */
+SURF_API int32_t  surf_set_waypoints(SurfSim* s, const float* xyz, int32_t count);
+
+/* Spawn pool for spawn_mode 2: resets copy a random pool entry (full SurfState —
+ * author origin/yaw/velocity, leave the rest zero), re-zero episode fields, and
+ * apply the config yaw jitter. The pool is copied; >= 1 entry. 0 ok, -1 bad. */
+SURF_API int32_t  surf_set_spawn_pool(SurfSim* s, const SurfState* pool, int32_t n);
+
+/* enable=1: any benign map teleport ends the episode as a fail in the batch
+ * step (surf maps teleport fallers to a jail cell where circling farms
+ * path-length reward forever — ending the episode makes falling terminal).
+ * Additive opt-in export; default 0. The play client is unaffected. */
+SURF_API void surf_set_teleport_fail(SurfSim* s, int32_t enable);
+
+/* Race finish zone: an episode completes (done, not fail) when the player's
+ * swept per-tick segment crosses this AABB (hull-inflated, so parity with
+ * engine trigger touch; swept, so thin zone brushes can't be tunneled at any
+ * speed). Pass NULL to disable. Additive export; default off. */
+SURF_API void surf_set_goal_box(SurfSim* s, const float* mins /*3*/,
+                                const float* maxs /*3*/);
+/* Per-env view [num_envs]: 1 exactly on the batch tick that env crossed the
+ * goal (already autoreset by the time the caller reads it). Valid until
+ * surf_destroy; contents mutate every step. */
+SURF_API const uint8_t* surf_goal_hits(SurfSim* s);
+/* Mark envs (mask[i] != 0) to end as a FAIL on their next batch tick — the
+ * Python-side stagnation kill ("no progress toward the goal in N seconds").
+ * Consumed once; a goal crossing on the same tick wins over the kill. */
+SURF_API void surf_force_fail(SurfSim* s, const uint8_t* mask /*[num_envs]*/);
+
+/* ---- hot path ----------------------------------------------------------- */
+/* Same-step autoreset: done envs are reset in place; obs row = NEW episode's first obs,
+ * terminal_obs row = the ended episode's true final obs (rows for non-done envs untouched). */
+SURF_API void surf_reset_all(SurfSim* s, uint64_t seed, float* obs);
+SURF_API void surf_step(SurfSim* s, const int32_t* actions,
+                        float* obs, float* rewards, uint8_t* done, uint8_t* trunc,
+                        float* terminal_obs);
+
+/* ---- state access ------------------------------------------------------- */
+SURF_API void surf_get_states(SurfSim* s, SurfState* out /* [num_envs] */);
+/* ZERO-COPY view of the internal state array [num_envs]. Valid until
+ * surf_destroy; contents mutate in place on every step/reset. Read-only use
+ * from the caller side (writes belong to surf_set_state). */
+SURF_API SurfState* surf_states_ptr(SurfSim* s);
+SURF_API void surf_set_state(SurfSim* s, int32_t env, const SurfState* st);
+
+/* ---- exposed internals (tests, tools, parity) --------------------------- */
+SURF_API void    surf_trace(SurfSim* s, const float* start, const float* end,
+                            int32_t usehull /* 0 stand, 1 duck, 2 point */, SurfTrace* out);
+SURF_API int32_t surf_point_contents(SurfSim* s, const float* p); /* CONTENTS_* (world + contents ents) */
+
+/* Solid-occupancy voxel grid for GPU vision precompute: out[ix + nx*(iy + ny*iz)]
+ * = 1 if the point mins + (i+0.5)*cell is solid, else 0. OpenMP-parallel. */
+SURF_API void surf_occupancy_grid(SurfSim* s, const float* mins, float cell,
+                                  int32_t nx, int32_t ny, int32_t nz, uint8_t* out);
+
+/* One physics tick at usercmd level — the parity-harness primitive (docs/05 tier 2). */
+SURF_API void surf_pm_step_usercmd(SurfSim* s, SurfState* st, float yaw, float pitch,
+                                   float fmove, float smove, int32_t buttons, int32_t msec);
+
+/* One INTERACTIVE tick: usercmd step + live map triggers (teleports/boosters/hurt),
+ * using env slot 0's push-once bookkeeping. For the human play client.
+ * Returns flags: 1 = teleported, 2 = killed (trigger_hurt; a destless
+ * teleport is INERT — GoldSrc TeleportTouch no-ops on missing targets),
+ * 4 = waterlevel >= 2 (swimming, unsupported), 8 = stuck/trapped in solid. */
+SURF_API int32_t surf_play_step(SurfSim* s, SurfState* st, float yaw, float pitch,
+                                float fmove, float smove, int32_t buttons, int32_t msec);
+/* Thin discretizing wrapper over the above using the action encoding at top. */
+SURF_API void surf_pm_step_single(SurfSim* s, SurfState* st, const int32_t action[6]);
+
+/* ---- map info ----------------------------------------------------------- */
+SURF_API int32_t surf_num_spawns(const SurfSim* s);
+SURF_API void    surf_get_spawn(const SurfSim* s, int32_t i, float* origin /*3*/, float* yaw);
+SURF_API void    surf_map_bounds(const SurfSim* s, float* mins /*3*/, float* maxs /*3*/);
+
+#ifdef __cplusplus
+}
+#endif
+#endif /* SURFCORE_H */
