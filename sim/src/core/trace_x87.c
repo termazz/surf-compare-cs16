@@ -187,6 +187,7 @@ static int bsphull_for_usehull(int usehull) {
 
 /* External brush models (ext_models.h): filled by surf_ext.c from SURF_CLIPS. */
 ExtModels g_ext;
+_Thread_local uint64_t g_door_hits;
 
 static const float k_ext_hull_mins[4][3] = { { 0, 0, 0 }, { -16, -16, -36 }, { -32, -32, -32 }, { -16, -16, -18 } };
 static const float k_ext_hull_maxs[4][3] = { { 0, 0, 0 }, { 16, 16, 36 }, { 32, 32, 32 }, { 16, 16, 18 } };
@@ -274,6 +275,23 @@ int ext_grid_empty(const float* start, const float* end, int usehull) {
     return 1;
 }
 
+/* the solids the trace can meet, and how many (ext_models.h ExtNear); NULL: any of them */
+static const int32_t* ext_near_solids(const float* start, const float* end, int* n) {
+    const ExtNear* g = &g_ext.near_solids;
+    int c[3];
+    if (!g->on) return 0;
+    for (int k = 0; k < 3; k++) {
+        float lo = start[k] < end[k] ? start[k] : end[k], hi = start[k] > end[k] ? start[k] : end[k];
+        if (!(hi - lo <= EXT_NEAR_TRACE && lo > -1.0e6f && hi < 1.0e6f)) return 0;    /* long, or not a number */
+        c[k] = (int)floorf((lo - g->org[k]) * g->inv);
+    }
+    *n = 0;
+    if (c[0] < 0 || c[1] < 0 || c[2] < 0 || c[0] >= g->n[0] || c[1] >= g->n[1] || c[2] >= g->n[2]) return g->list;
+    const int32_t* f = g->first + ((size_t)c[2] * g->n[1] + c[1]) * g->n[0] + c[0];
+    *n = f[1] - f[0];
+    return g->list + f[0];
+}
+
 void trace_player(const BspMap* m, int usehull, const float* start, const float* end, PmTrace* tr) {
     PmTrace total;
 
@@ -291,8 +309,10 @@ void trace_player(const BspMap* m, int usehull, const float* start, const float*
     TSEC_BEGIN(ts_);
     /* the map's solids, then the ones past upstream's 128 (g_ext.sol: the game traces them all), in load
        order; ent = i + 1 over both */
-    const int nsolid = m->numsolids + g_ext.nsol;
-    for (int i = 0; i < nsolid; i++) {
+    int nsolid = m->numsolids + g_ext.nsol;
+    const int32_t* near_solids = ext_near_solids(start, end, &nsolid);
+    for (int j = 0; j < nsolid; j++) {
+        const int i = near_solids ? near_solids[j] : j;
         const SolidEnt* s = i < m->numsolids ? &m->solids[i] : &g_ext.sol[i - m->numsolids];
         TPROF(1);
         float lo[3], hi[3];

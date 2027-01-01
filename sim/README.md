@@ -15,6 +15,9 @@ Usage: `hlsim <map.bsp> <script.hltas> <ref.bin> <out.bin> start=N [models= whit
 `hlsim <map.bsp> --serve` for many jobs; the map's settings come from `SURF_*` environment variables
 (`src/mapcfg.h`; `../pipeline/tas_sg.py` works them out from a map's public data).
 
+`SURF_DOORS=1` lets doors without a name open when the player touches them, as in the game (surf_candle's bhop blocks sink at 150 u/s with the player on
+them; checked against a game log). Without it every door stays where the map has it, as in the browser.
+
 The strafe type `s6x` (`s61-------|------|------|0.007605|- 0.5 60|-|40`: an offset, and how smooth in ms) is ours, not Bunnymod XT's: smooth
 accel, max accel with a view that turns evenly (`src/ease.h`). It
 presses plain A or D, and the editor's .hltas download has it as frames with keys and yaws, which Bunnymod XT plays the same.

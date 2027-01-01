@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Surf Compare: credits and licenses</title>
+<style>
+body { margin: 0 auto; max-width: 760px; padding: 24px 20px 60px; background: #0e1116; color: #e6edf3; font: 15px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+h1 { font-size: 22px; margin: 0 0 8px; } h2 { font-size: 16px; margin: 28px 0 8px; } a { color: #4dd2ff; } li { margin: 6px 0; } ul { padding-left: 20px; }
+pre { white-space: pre-wrap; font: 12.5px/1.5 ui-monospace, Consolas, monospace; color: #b6c0cb; background: #161b22; border: 1px solid #2b333e; border-radius: 8px; padding: 12px 14px; }
+</style>
+</head>
+<body>
+<h1>Credits and licenses</h1>
+<p>Surf Compare is free software under the <a href="https://www.gnu.org/licenses/gpl-3.0.html">GNU General Public License, version 3</a>: you may use, change and pass it on
+under the same license. It comes without any warranty. The source of these pages and of the CS 1.6 simulator, with how to build it:
+<a href="https://github.com/termazz/surf-compare-cs16">github.com/termazz/surf-compare-cs16</a>.</p>
+
+<h2>In the CS 1.6 simulator (the TAS editor and the playtest page)</h2>
+<ul>
+<li><a href="https://github.com/Sorrow321/RL_CS1.6_Surf">RL_CS1.6_Surf</a> by Ilya Fedorov, GPLv3: the player's movement and collision. Changed for Surf Compare in 2026.</li>
+<li><a href="https://github.com/rehlds/ReGameDLL_CS">ReGameDLL_CS</a> and <a href="https://github.com/rehlds/ReHLDS">ReHLDS</a>, MIT: what that movement code was transcribed from.</li>
+<li><a href="https://github.com/HLTAS/hlstrafe">hlstrafe</a> and <a href="https://github.com/HLTAS/hltas">hltas</a> by Ivan Molodetskikh and Chong Jiang Wei, MIT: strafing and the script format, as
+in <a href="https://github.com/YaLTeR/BunnymodXT">Bunnymod XT</a>.</li>
+<li>Maths and runtime: <a href="https://llvm.org">LLVM</a> and <a href="https://github.com/microsoft/STL">Microsoft's STL</a> (Apache 2.0 with LLVM exception),
+<a href="https://emscripten.org">Emscripten</a> (MIT or NCSA) and <a href="https://musl.libc.org">musl</a> (MIT).</li>
+</ul>
+
+<h2>On the pages</h2>
+<ul>
+<li><a href="https://threejs.org">three.js</a>, MIT: the 3D view.</li>
+<li>The runs, demos and CS 1.6 maps come from <a href="https://speedrun.eu">Surf Gateway</a> and belong to the players, mappers and servers that made them.</li>
+</ul>
+<p>A fan project, not affiliated with Valve or Surf Gateway. Counter-Strike and Half-Life are trademarks of Valve Corporation.</p>
+
+<h2>The MIT License</h2>
+<pre>ReGameDLL_CS: Copyright (c) 2015-2025 ReGameDLL_CS Contributors
+ReHLDS: Copyright (c) 2014-2025 ReHLDS Contributors
+hlstrafe: Copyright (c) 2015 Ivan Molodetskikh, Copyright (c) 2015 Chong Jiang Wei
+hltas: Copyright (c) 2014-2015, 2019-2020 Ivan Molodetskikh, Copyright (c) 2014-2015 Chong Jiang Wei
+three.js: Copyright (c) 2010-2021 three.js authors
+Emscripten: Copyright (c) 2010-2014 Emscripten authors
+musl: Copyright (c) 2005-2020 Rich Felker, et al.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.</pre>
+<p>The full texts of the licenses are on this site too: <a href="LICENSE.txt">GPLv3</a>, <a href="LICENSE-llvm-libc.txt">LLVM</a>,
+<a href="LICENSE-emscripten.txt">Emscripten</a>, <a href="LICENSE-musl.txt">musl</a>, <a href="vendor/LICENSE-three.txt">three.js</a>.</p>
+</body>
+</html>

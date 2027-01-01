@@ -432,6 +432,7 @@ struct Snap {
     SurfState st;
     int32_t pp[2];
     uint64_t once[2];
+    SurfDoors doors;
     float view[2];
     bool prev_jump, prev_duck;
     Ease ease;
@@ -475,15 +476,15 @@ static std::vector<double> look_ahead(SurfState st, HLStrafe::CurrentState cs, H
     std::vector<double> out;
     double at = yaw;
     float view[2] = {yaw, pitch};
-    int32_t pp[2]; uint64_t once[2];
-    surf_ext_get_single(g_sim, pp, once);
+    int32_t pp[2]; uint64_t once[2]; SurfDoors doors;
+    surf_ext_get_single(g_sim, pp, once); surf_ext_get_doors(&doors);
     cs.Algorithm = HLTAS::StrafingAlgorithm::YAW;
     const HLTAS::StrafeDir now = f.GetDir(), other = now == HLTAS::StrafeDir::LEFT ? HLTAS::StrafeDir::RIGHT : HLTAS::StrafeDir::LEFT;
     HLTAS::StrafeButtons side;
     side.AirLeft = side.GroundLeft = HLTAS::Button::LEFT;
     side.AirRight = side.GroundRight = HLTAS::Button::RIGHT;
     for (int i = 0; i < n; i++) {
-        if (i) { rem += ms_step; ms = int(std::floor(rem)); rem -= ms; }
+        if (i) { rem += ms_step; ms = int(std::floor(rem)); rem -= ms; surf_ext_doors_move(g_sim, &st); }
         vars.EntFriction = st_pfriction(&st); vars.EntGravity = st_pgravity(&st);
         cs.Jump = jump; cs.Duck = duck;
         f.SetDir(i < hold ? other : now);
@@ -495,7 +496,7 @@ static std::vector<double> look_ahead(SurfState st, HLStrafe::CurrentState cs, H
         float fmove, smove; const int btns = keys_of(p, fmove, smove);
         if (surf_play_step(g_sim, &st, view[0], view[1], fmove, smove, btns, ms) & 3) break;
     }
-    surf_ext_set_single(g_sim, pp, once);
+    surf_ext_set_single(g_sim, pp, once); surf_ext_set_doors(g_sim, &doors);
     return out;
 }
 
@@ -562,7 +563,7 @@ static int run_job(const char* script_path, const char* ref_path, const char* ou
     if (rs) {
         cs = rs->cs; buttons = rs->buttons; buttons_present = rs->buttons_present;
         tyo = rs->tyo; pito = rs->pito; tyo_i = rs->tyo_i; pito_i = rs->pito_i;
-        st = rs->st; surf_ext_set_single(g_sim, rs->pp, rs->once);
+        st = rs->st; surf_ext_set_single(g_sim, rs->pp, rs->once); surf_ext_set_doors(g_sim, &rs->doors);
         view[0] = rs->view[0]; view[1] = rs->view[1]; prev_jump = rs->prev_jump; prev_duck = rs->prev_duck; ease = rs->ease;
         out = rs->out; dk = rs->dk; frame = from = rs->frame; last = rs->last; zone = rs->zone;
         ymis = rs->ymis; smis = rs->smis; nfree = rs->nfree; first_div = rs->first_div;
@@ -576,7 +577,7 @@ static int run_job(const char* script_path, const char* ref_path, const char* ou
             Snap& k = g_snaps[snap_name];
             k.cs = cs; k.buttons = buttons; k.buttons_present = buttons_present;
             k.tyo = tyo; k.pito = pito; k.tyo_i = tyo_i; k.pito_i = pito_i;
-            k.st = st; surf_ext_get_single(g_sim, k.pp, k.once);
+            k.st = st; surf_ext_get_single(g_sim, k.pp, k.once); surf_ext_get_doors(&k.doors);
             if (g_snap_mutate) { k.st.ducked = 0; k.st.induck = 0; k.st.duck_time = 0; }
             k.view[0] = view[0]; k.view[1] = view[1]; k.prev_jump = prev_jump; k.prev_duck = prev_duck; k.ease = ease;
             k.out = out; k.dk = dk; k.frame = frame; k.last = last; k.start = start; k.zone = zone;
@@ -615,6 +616,7 @@ static int run_job(const char* script_path, const char* ref_path, const char* ou
             int ms;
             if (lf) { ms = lf->ms; gen_rem = lf->rem; }
             else { gen_rem += ms_step; ms = int(std::floor(gen_rem)); gen_rem -= ms; }
+            surf_ext_doors_move(g_sim, &st);        // what the engine moves between the last frame and this one
             if (warm && frame > 0 && lf) {          // teacher forcing: the game's state and view
                 std::memcpy(st.origin, lf->pre_pos, 12);
                 std::memcpy(st.velocity, lf->pre_vel, 12);

@@ -133,6 +133,139 @@ static void conveyor_ground(SurfSim* s, SurfState* st, int32_t buttons) {
     }
 }
 
+/* Doors (surf_ext.h): func_door without a name, a master or the flags "starts open", "toggle" and "use only": DoorTouch opens
+ * it, it goes its way at its speed (LinearMove), waits, goes back, and can be touched again once it is shut (DoorHitBottom).
+ * Before: where it is, tick by tick, and how far it moved in that tick, as SV_Physics_Pusher adds them up in floats */
+#define MAX_DOORS 60
+#define DOOR_TICKS 1023
+typedef struct { int32_t solid, n, stays; float at[DOOR_TICKS + 1][3], move[DOOR_TICKS + 1][3]; } Door;   /* n: the tick it is shut again; stays: it doesn't shut */
+static Door* g_doors = NULL;
+static _Thread_local SurfDoors g_open;               /* the doors as this thread's simulator has them now */
+static int ext_kv(const char** pp, const char* end, char* k, char* v);
+#define DOOR_TICK(x) (((x) & 1023) == 1023 ? 0 : (x) & 1023)   /* 1023: touched, not moved yet */
+
+static void doors_put(SurfSim* s, int shut) {
+    for (int i = 0; i < SURF_DOORS_MAX; i++)
+        if (g_open.d[i]) { const Door* d = &g_doors[g_open.d[i] >> 10]; v3copy(s->map.solids[d->solid].origin, d->at[shut ? 0 : DOOR_TICK(g_open.d[i])]); }
+}
+void surf_ext_get_doors(SurfDoors* d) { *d = g_open; }
+void surf_ext_set_doors(SurfSim* s, const SurfDoors* d) {
+    if (!g_ext.ndoor) return;
+    doors_put(s, 1);
+    if (d) g_open = *d; else memset(&g_open, 0, sizeof g_open);
+    doors_put(s, 0);
+}
+
+/* the doors the last tick touched begin to open */
+static void doors_touched(SurfSim* s) {
+    for (int k = 0; g_door_hits; k++, g_door_hits >>= 1) {
+        int to = -1, old = 0;
+        if (!(g_door_hits & 1)) continue;
+        for (int i = 0; i < SURF_DOORS_MAX; i++) {
+            if (g_open.d[i] && g_open.d[i] >> 10 == k) { to = -2; break; }   /* under way: it has no touch function until it is shut */
+            if (!g_open.d[i]) to = to < 0 ? i : to;
+            else if (DOOR_TICK(g_open.d[i]) > DOOR_TICK(g_open.d[old])) old = i;
+        }
+        if (to == -2) continue;
+        if (to < 0) { to = old; const Door* d = &g_doors[g_open.d[to] >> 10]; v3copy(s->map.solids[d->solid].origin, d->at[0]); }   /* too many: the first one is shut */
+        g_open.d[to] = (uint16_t)(k << 10 | 1023);
+    }
+}
+
+void surf_ext_doors_move(SurfSim* s, SurfState* st) {
+    if (!g_ext.ndoor) return;
+    for (int i = 0; i < SURF_DOORS_MAX; i++) {
+        if (!g_open.d[i]) continue;
+        const int k = g_open.d[i] >> 10; const Door* d = &g_doors[k];
+        const int n = DOOR_TICK(g_open.d[i]) + 1;
+        if (n > d->n && d->stays) continue;
+        SolidEnt* e = &s->map.solids[d->solid];
+        if (n <= d->n) {
+            v3copy(e->origin, d->at[n]);
+            const float* by = d->move[n];
+            if (st->onground == d->solid + 1 && (by[0] || by[1] || by[2])) {   /* SV_PushMove takes along who stands on it, itself not solid */
+                const float box = e->absmin[0], to[3] = { st->origin[0] + by[0], st->origin[1] + by[1], st->origin[2] + by[2] };
+                PmTrace tr;
+                e->absmin[0] = 1e30f;
+                trace_player(&s->map, (s->cfg.phys.enable_duck && st->ducked) ? 1 : 0, st->origin, to, &tr);
+                e->absmin[0] = box;
+                if (!tr.allsolid) v3copy(st->origin, tr.endpos);
+            }
+        }
+        g_open.d[i] = n >= d->n && !d->stays ? 0 : (uint16_t)(k << 10 | n);
+        if (!g_open.d[i]) v3copy(e->origin, d->at[0]);
+    }
+}
+
+/* how a door goes: there, the wait, and back */
+static int door_path(Door* d, const float* from, const float* dir, double dist, double speed, double wait) {
+    const float ft = 0.007605f;                      /* the scripts' frame time */
+    float o[3]; int n = 0;
+    v3copy(o, from); v3copy(d->at[0], o); v3zero(d->move[0]);
+    for (int leg = 0; leg < 3; leg++) {
+        double left = leg == 1 ? wait : dist / speed;
+        if (leg == 1 && wait < 0) { d->stays = 1; break; }
+        while (left > 0) {
+            const float t = (float)(left < ft ? left : ft);
+            if (++n >= DOOR_TICKS) return 0;
+            left -= ft;
+            for (int k = 0; k < 3; k++) { d->move[n][k] = leg == 1 ? 0 : (float)(dir[k] * speed * (leg ? -1 : 1)) * t; o[k] += d->move[n][k]; }
+            if (left <= 0 && leg == 0) for (int k = 0; k < 3; k++) o[k] = (float)(from[k] + dir[k] * dist);   /* LinearMoveDone */
+            v3copy(d->at[n], o);
+        }
+    }
+    d->n = n;
+    return n > 0;
+}
+
+/* finds the map's doors; after the solids are as the game has them */
+static void doors_find(SurfSim* s) {
+    BspMap* m = &s->map;
+    const char *on = getenv("SURF_DOORS"), *p = m->entstring, *end = m->entstring + m->entlen;
+    g_ext.ndoor = 0; memset(g_ext.door_of, 0, sizeof g_ext.door_of); memset(&g_open, 0, sizeof g_open);
+    if (!on || !atoi(on)) return;
+    if (!g_doors) g_doors = (Door*)malloc(sizeof(Door) * MAX_DOORS);
+    while (p && p < end && g_ext.ndoor < MAX_DOORS) {
+        while (p < end && *p != '{') p++;
+        if (p >= end) break;
+        p++;
+        char k[256], v[256], cls[256] = "", model[256] = "";
+        float ang[3] = { 0, 0, 0 }; double speed = 0, lip = 0, wait = 0; int no = 0;
+        while (ext_kv(&p, end, k, v)) {
+            if (!strcmp(k, "classname")) strcpy(cls, v);
+            else if (!strcmp(k, "model")) strcpy(model, v);
+            else if (!strcmp(k, "angles")) sscanf(v, "%f %f %f", ang, ang + 1, ang + 2);
+            else if (!strcmp(k, "angle")) ang[1] = (float)atof(v);
+            else if (!strcmp(k, "speed")) speed = atof(v);
+            else if (!strcmp(k, "lip")) lip = atof(v);
+            else if (!strcmp(k, "wait")) wait = atof(v);
+            else if (!strcmp(k, "spawnflags")) no |= (atoi(v) & (1 | 8 | 32 | 256)) != 0;
+            else if (!strcmp(k, "targetname") || !strcmp(k, "master")) no |= v[0] != 0;
+        }
+        while (p < end && *p != '}') p++;
+        if (strcmp(cls, "func_door") || no || model[0] != '*') continue;
+        const int mi = atoi(model + 1);
+        int i = 0;
+        while (i < m->numsolids && m->solids[i].model != mi) i++;
+        if (i == m->numsolids) continue;             /* (one past upstream's table stays as it is) */
+        float dir[3] = { 0, 0, 0 };                  /* SetMovedir */
+        if (ang[1] == -1 && !ang[0] && !ang[2]) dir[2] = 1;
+        else if (ang[1] == -2 && !ang[0] && !ang[2]) dir[2] = -1;
+        else {
+            const double a = ang[0] * (M_PI / 180), b = ang[1] * (M_PI / 180);
+            dir[0] = (float)(cos(a) * cos(b)); dir[1] = (float)(cos(a) * sin(b)); dir[2] = (float)-sin(a);
+            for (int j = 0; j < 3; j++) if (fabsf(dir[j]) < 1e-6f) dir[j] = 0;
+        }
+        const BModel* mod = &m->models[mi]; SolidEnt* e = &m->solids[i]; Door* d = &g_doors[g_ext.ndoor];
+        double dist = -lip;
+        for (int j = 0; j < 3; j++) dist += fabs(dir[j] * (mod->maxs[j] - mod->mins[j]));
+        memset(d, 0, sizeof *d); d->solid = i;
+        if (dist <= 0 || !door_path(d, e->origin, dir, dist, speed ? speed : 100, wait)) continue;
+        for (int j = 0; j < 3; j++) { const float by = (float)(dir[j] * dist); if (by < 0) e->absmin[j] += by; else e->absmax[j] += by; }   /* for the quick tests: all the way */
+        g_ext.door_of[i] = (int8_t)++g_ext.ndoor;
+    }
+}
+
 SURF_API int32_t surf_play_step(SurfSim* s, SurfState* st, float yaw, float pitch,
                                 float fmove, float smove, int32_t buttons, int32_t msec) {
     if (msec > 50) {                                 /* SV_RunCmd chop, as upstream */
@@ -143,6 +276,7 @@ SURF_API int32_t surf_play_step(SurfSim* s, SurfState* st, float yaw, float pitc
     conveyor_ground(s, st, buttons);                 /* SV_CheckMovingGround's conveyor part, before upstream's fold */
     int32_t f = surf_play_step_upstream(s, st, yaw, pitch, fmove, smove, buttons, msec);
     if (!(f & 3)) keepv_triggers(s, st);             /* upstream's teleport / kill of this tick comes first */
+    if (g_door_hits) doors_touched(s);
     return f;
 }
 
@@ -166,6 +300,7 @@ SURF_API void surf_pm_step_usercmd(SurfSim* s, SurfState* st, float yaw, float p
 void surf_ext_reset_single(SurfSim* s) {
     memset(&s->single_pp, 0, sizeof(s->single_pp));
     s->once_used[0][0] = s->once_used[0][1] = 0;
+    surf_ext_set_doors(s, NULL);
 }
 
 void surf_ext_get_single(const SurfSim* s, int32_t pp[2], uint64_t once[2]) {
@@ -445,6 +580,58 @@ static int ext_load_clips(void) {
     }
     memset(&g_ext.grid, 0, sizeof g_ext.grid);       /* new models: no grid until surf_ext_clip_grid */
     return g_ext.n;
+}
+
+/* The lists of ext_models.h ExtNear for the loaded map's solids; after fix_solids. */
+void surf_ext_solid_grid(const SurfSim* s) {
+    static int32_t *first = NULL, *list = NULL;
+    const BspMap* m = &s->map;
+    ExtNear* g = &g_ext.near_solids;
+    const int n = m->numsolids + g_ext.nsol;
+    const float pad = 41.0f;                         /* trace_player's 40, and one for the rounding */
+    float lo[3] = {1e30f, 1e30f, 1e30f}, hi[3] = {-1e30f, -1e30f, -1e30f}, cell = 128.0f;
+    memset(g, 0, sizeof *g);
+    free(first); free(list); first = list = NULL;
+    if (!n) return;
+#define EXT_SOLID(i) ((i) < m->numsolids ? &m->solids[i] : &g_ext.sol[(i) - m->numsolids])
+    for (int i = 0; i < n; i++)
+        for (int k = 0; k < 3; k++) {
+            lo[k] = fminf(lo[k], EXT_SOLID(i)->absmin[k] - pad - EXT_NEAR_TRACE);
+            hi[k] = fmaxf(hi[k], EXT_SOLID(i)->absmax[k] + pad);
+        }
+    while ((double)((hi[0] - lo[0]) / cell + 1) * ((hi[1] - lo[1]) / cell + 1) * ((hi[2] - lo[2]) / cell + 1) > 1e6) cell *= 2;
+    size_t cells = 1, total = 0;
+    for (int k = 0; k < 3; k++) { g->org[k] = lo[k]; g->n[k] = (int32_t)((hi[k] - lo[k]) / cell) + 1; cells *= (size_t)g->n[k]; }
+    g->inv = 1.0f / cell;
+    first = (int32_t*)calloc(cells + 1, sizeof(int32_t));
+    for (int pass = 0; pass < 2; pass++) {           /* count, then fill: a cell's solids stay in their order */
+        if (pass) {
+            for (size_t c = cells; c > 0; c--) first[c] = first[c - 1];
+            first[0] = 0;
+            for (size_t c = 0; c < cells; c++) first[c + 1] += first[c];
+            total = (size_t)first[cells];
+            list = (int32_t*)malloc(sizeof(int32_t) * (total + 1));
+        }
+        for (int i = 0; i < n; i++) {
+            int a[3], b[3];
+            for (int k = 0; k < 3; k++) {
+                a[k] = (int)((EXT_SOLID(i)->absmin[k] - pad - EXT_NEAR_TRACE - lo[k]) * g->inv);
+                b[k] = (int)((EXT_SOLID(i)->absmax[k] + pad - lo[k]) * g->inv);
+                if (b[k] >= g->n[k]) b[k] = g->n[k] - 1;
+            }
+            for (int z = a[2]; z <= b[2]; z++)
+                for (int y = a[1]; y <= b[1]; y++)
+                    for (int x = a[0]; x <= b[0]; x++) {
+                        const size_t c = ((size_t)z * g->n[1] + y) * g->n[0] + x;
+                        if (pass) list[first[c]] = i;
+                        first[c]++;
+                    }
+        }
+    }
+    for (size_t c = cells; c > 0; c--) first[c] = first[c - 1];
+    first[0] = 0;
+#undef EXT_SOLID
+    g->first = first; g->list = list; g->on = 1;
 }
 
 /* SURF_DROP_MODELS=157,158: brush models to drop as well (a parity test: does the game collide with them?) */
@@ -819,6 +1006,7 @@ int surf_ext_fix_solids(SurfSim* s) {
     }
     ext_fill_vols(m);                                /* trigger_gravity / func_friction (core/pstate.h) */
     ext_load_clips();                                /* the server's clip models (SURF_CLIPS) */
+    doors_find(s);                                   /* the doors that open at a touch (SURF_DOORS) */
     return dropped;
 }
 

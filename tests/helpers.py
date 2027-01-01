@@ -4,6 +4,7 @@ They write exactly the layouts pipeline/demo.py, bspmesh.py and sg.py read, so t
 """
 import io
 import os
+import re
 import struct
 import sys
 import zipfile
@@ -311,3 +312,15 @@ def make_mdl(verts, strips, bone_pos=(0.0, 0.0, 0.0), parent=-1, numbones=1):
         struct.pack_into("<3f", d, vert_off + 12 * i, *v)
     d[tri_off:] = cmds
     return bytes(d)
+
+
+def check_credits(t, site):
+    """a published folder's first page links to credits.html, and every file that one links to is there"""
+    page = lambda f: slurp(os.path.join(site, f)).decode()  # noqa: E731
+    t.assertIn('href="credits.html"', page("index.html"))
+    here = [x for x in re.findall(r'href="([^"]+)"', page("credits.html")) if "://" not in x]
+    t.assertIn("LICENSE.txt", here)
+    for f in here:
+        t.assertTrue(os.path.isfile(os.path.join(site, *f.split("/"))), f)
+    for name in ("RL_CS1.6_Surf", "ReGameDLL_CS", "ReHLDS", "hlstrafe", "hltas", "three.js", "musl", "Emscripten", "LLVM", "github.com/termazz/surf-compare-cs16"):
+        t.assertIn(name, page("credits.html"))

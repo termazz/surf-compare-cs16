@@ -96,9 +96,14 @@ Bug reports and pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md
 ## Credits and license
 
 The runs, demos and maps come from [Surf Gateway](https://speedrun.eu) and belong to the players, mappers and servers that made them.
-None of them are in this repository. The simulator builds on [RL_CS1.6_Surf](https://github.com/Sorrow321/RL_CS1.6_Surf),
-[hlstrafe and hltas](https://github.com/HLTAS); the 3D view uses [three.js](https://threejs.org).
+None of them are in this repository.
 
-[GPL v3](LICENSE). Bundled third-party code keeps its own license, listed in [sim/NOTICE.md](sim/NOTICE.md).
+The movement code is [RL_CS1.6_Surf](https://github.com/Sorrow321/RL_CS1.6_Surf) by Ilya Fedorov (GPLv3), transcribed from
+[ReGameDLL_CS](https://github.com/rehlds/ReGameDLL_CS) and [ReHLDS](https://github.com/rehlds/ReHLDS) and changed here. Strafing and the script format are
+[hlstrafe and hltas](https://github.com/HLTAS) by Ivan Molodetskikh and Chong Jiang Wei, as in [Bunnymod XT](https://github.com/YaLTeR/BunnymodXT). The
+exact maths is from [LLVM](https://llvm.org), the sorting from [Microsoft's STL](https://github.com/microsoft/STL), and the builds for the browser hold parts of
+[Emscripten](https://emscripten.org) and [musl](https://musl.libc.org). The 3D view uses [three.js](https://threejs.org).
+
+[GPL v3](LICENSE), as RL_CS1.6_Surf asks of what builds on it. The other parts keep their own licenses: [sim/NOTICE.md](sim/NOTICE.md) lists every one.
 
 A fan project, not affiliated with Valve or Surf Gateway.

@@ -29,7 +29,7 @@ button { cursor: pointer; } button:hover { border-color: var(--accent); } button
 #menu.first { background: var(--bg); }
 .box { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; width: min(760px, 100%); padding: 20px 24px 24px; }
 h1 { font-size: 20px; margin: 0 0 4px; } h2 { font-size: 14px; margin: 20px 0 8px; }
-p { margin: 6px 0; } .hint { color: var(--muted); font-size: 13px; } .err { color: var(--bad); }
+p { margin: 6px 0; } .hint { color: var(--muted); font-size: 13px; } .hint a { color: var(--accent); } .err { color: var(--bad); }
 .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0; }
 #maps { max-height: 220px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; margin: 10px 0; }
 #maps button { display: flex; justify-content: space-between; width: 100%; border: 0; border-radius: 0; background: none; text-align: left; } #maps button:hover, #maps button.cur { background: var(--panel2); }
@@ -77,6 +77,7 @@ p { margin: 6px 0; } .hint { color: var(--muted); font-size: 13px; } .err { colo
     <div><h2>Keys</h2><div id="binds"></div><div class="set"><span></span><button id="defbinds">Default keys</button></div></div>
     <div><h2>Settings</h2><div id="sets"></div></div>
   </div>
+  <p class="hint"><a href="../credits.html" target="_blank" rel="noopener">Credits, licenses and source code</a></p>
 </div></div>
 <div id="drop" class="hidden">Drop a .bsp or a folder</div>
 <script src="../vendor/three.min.js"></script>

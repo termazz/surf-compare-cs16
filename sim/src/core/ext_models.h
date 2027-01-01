@@ -35,6 +35,17 @@ typedef struct {
     const uint32_t* bits;           /* per pool block, per usehull 0 / 1: 16 words, a bit = not proven empty */
 } ExtGrid;
 
+/* Which of the map's solid brush entities a short trace can meet, by the cell its low corner is in, in the order trace_player goes through them;
+ * every other one fails the loop's box test. surf_ext_solid_grid builds it, for programs that fly many players;
+ * without it (on = 0) and for longer traces the loop goes through all. */
+#define EXT_NEAR_TRACE 64.0f        /* the longest trace the lists hold for, along each axis */
+typedef struct {
+    int32_t on, n[3];
+    float org[3], inv;              /* the grid's low corner, 1 / cell */
+    const int32_t* first;           /* per cell: where its list begins; one more at the end */
+    const int32_t* list;            /* solids, as trace_player counts them */
+} ExtNear;
+
 /* The map's own solid brush entities past upstream's MAX_SOLIDS (128: bsp.c
  * parse_entities stops adding there, silently - surf_toba has 236, its #12 func_wall *157 among the dropped, the game
  * collides with it). surf_ext_fix_solids puts them here in load order; trace_player traces them right after the
@@ -86,15 +97,23 @@ typedef struct {
     int32_t n;
     ExtModel m[MAX_EXT_MODELS];
     ExtGrid grid;
+    ExtNear near_solids;
     int32_t nsol;                   /* the map's solid entities past upstream's cap + the button_targets */
     SolidEnt sol[MAX_EXT_SOLIDS];
     int32_t nvol;                   /* gravity / friction volumes, SV_TouchLinks order */
     ExtVol vol[MAX_EXT_VOLS];
     int32_t autobhop;               /* Surf Gateway's auto-bhop plugin on (EXT_VOL_NOBHOP above) */
     int32_t nbt;                    /* how many of sol are button_targets (MAX_EXT_SOLIDS above) */
+    int32_t ndoor;                  /* doors that open when the player touches them (surf_ext.c, SURF_DOORS=1) */
+    int8_t door_of[MAX_SOLIDS];     /* each solid's door, counted from 1 (0: none) */
 } ExtModels;
 
 extern ExtModels g_ext;             /* trace_x87.c; empty = the map alone */
+/* PM_AddToTouched, for the doors only: the move ran into a solid, or stands on it (ent as in PmTrace) */
+extern _Thread_local uint64_t g_door_hits;   /* a bit for each door this thread's ticks have touched */
+static __inline void ext_touched(int32_t ent) {
+    if (g_ext.ndoor && ent > 0 && ent <= MAX_SOLIDS && g_ext.door_of[ent - 1]) g_door_hits |= 1ull << (g_ext.door_of[ent - 1] - 1);
+}
 int ext_grid_empty(const float* start, const float* end, int usehull);   /* trace_x87.c: 1 = the loop is skipped */
 /* SV_TouchLinks' part for the gravity / friction volumes at the state's (post-move) origin and hull: every
  * volume touched sets the state's value, in order (the last wins); returns how many were touched (trace_x87.c) */

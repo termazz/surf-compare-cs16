@@ -2469,11 +2469,15 @@ const TasEditor = (() => {
     const line = C.state === "off" ? "" : C.state === "saved" ? `<span class="good">✓</span> saved online <span class="muted">· ${esc(name)}</span>`
       : C.state === "saving" ? `<span class="muted">saving online…${C.left > 3 ? " " + C.left + " to go" : ""}</span>`
       : C.state === "waiting" ? `<span class="bad">not saved online yet: ${esc(C.why)}.</span> <span class="muted">Kept in this browser, and tried again</span> <button id="te_again">try now</button>`
-      : `<span class="${C.why ? "bad" : "muted"}">${C.why ? esc(C.why) : "Kept in this browser only"}</span> ${steamGo}`;
+      : `<span class="${C.why ? "bad" : "muted"}">${C.why ? esc(C.why) : "Kept in this browser only"}</span> <a href="tas/privacy.html" target="_blank" rel="noopener" title="What is kept about you when you sign in">privacy</a> ${steamGo}`;
     if (el.said !== line) { el.said = line; el.innerHTML = line; }
     $("te_acc").style.display = C.state === "off" ? "none" : "";
     who.textContent = C.user ? `Signed in as ${name}. Every branch and save goes to your account as you edit.` : "Sign in at the top of this panel to keep your runs online and get older versions back.";
-    for (const id of ["te_signout", "te_verrow"]) $(id).style.display = C.user ? "" : "none";
+    for (const id of ["te_signout", "te_erase", "te_verrow"]) $(id).style.display = C.user ? "" : "none";
+  }
+  async function eraseAccount() {
+    if (!confirmSwitch("press delete account again", "this deletes your account here, and every run and older version kept online, for good. The runs in this browser stay")) return;
+    try { await TasCloud.erase(); note("your account is deleted: your runs stay in this browser"); } catch (x) { note("✗ " + x.message, true); }
   }
   const when = (ms) => new Date(ms).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   let verId = 0;
@@ -2513,6 +2517,7 @@ const TasEditor = (() => {
     for (const b of tabs) b.onclick = () => { tab(b.dataset.tab); if (b.dataset.tab === "file") renderVersions(); };
     $("te_cloud").onclick = (e) => { if (e.target.id === "te_signin") TasCloud.login().catch((x) => note("✗ " + x.message, true)); else if (e.target.id === "te_again") TasCloud.sync(true); };
     $("te_signout").onclick = () => TasCloud.logout().then(() => note("signed out: your runs stay in this browser too"), (x) => note("✗ " + x.message, true));
+    $("te_erase").onclick = eraseAccount;
     $("te_verget").onclick = bringBack;
     TasCloud.init({ render: renderCloud, saves: SAVES, startText, adopt: fromAccount, maps: accountMaps });
     $("te_optgo").onclick = () => { $("te_optgo").blur(); showOpt(!E.opt); };

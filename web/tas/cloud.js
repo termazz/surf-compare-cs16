@@ -272,7 +272,10 @@ const TasCloud = (() => {
     const w = window.open(AT + "/api/login" + q, "surfcompare_login", "popup,width=980,height=760");
     if (!w) throw new Error("the browser blocked the sign-in window: allow windows for this page and try again");
   }
-  async function logout() { try { await call("POST", "logout"); } finally { C.user = null; C.css = ""; set(TOKEN, ""); memory = ""; clearTimeout(C.timer); be("out"); C.hooks.maps(); if (chan) chan.postMessage({ login: false }); } }
+  async function logout() { try { await call("POST", "logout"); } finally { left(); } }
+  // the account and everything in it, for good. What is in this browser stays. Not while a round is sending (alone)
+  async function erase() { clearTimeout(C.timer); C.timer = 0; await alone(() => call("DELETE", "me")); left(); }
+  function left() { C.user = null; C.css = ""; set(TOKEN, ""); memory = ""; clearTimeout(C.timer); be("out"); C.hooks.maps(); if (chan) chan.postMessage({ login: false }); }
   async function heard(m) {
     if (!m || typeof m !== "object") return;
     if (m.code && C.verifier) {
@@ -285,7 +288,7 @@ const TasCloud = (() => {
   // ---------------------------------------------------------------- older versions
   async function versions(id, map) {
     const [mine, all] = await Promise.all([id ? call("GET", `runs/${id}/versions`).catch((e) => { if (e.status === 404) return { versions: [] }; throw e; }) : { versions: [] }, call("GET", "runs")]);
-    return { versions: mine.versions, deleted: all.runs.filter((r) => r.deleted && r.map === map) };
+    return { versions: mine.versions, deleted: all.runs.filter((r) => r.deleted && r.size !== 0 && r.map === map) };
   }
   const version = async (id, rev, map) => open(await call("GET", rev === null ? "runs/" + id : `runs/${id}/versions/${rev}`), map);
 
@@ -300,5 +303,5 @@ const TasCloud = (() => {
     });
     look();
   }
-  return { init, changed, remember, recall, login, logout, versions, version, state: () => C, sync, cssKey };
+  return { init, changed, remember, recall, login, logout, erase, versions, version, state: () => C, sync, cssKey };
 })();

@@ -178,7 +178,7 @@ button.on { border-color: var(--accent); color: var(--accent); }
 #te_state { color: var(--muted); font-size: 11px; }
 #te_status { font-size: 12px; color: var(--muted); margin-top: 4px; } #te_status:empty { display: none; } #te_status button { padding: 1px 8px; }
 #te_status.bad, #te_note.bad, #te_opt .hint.bad { color: var(--bad); }
-#te_cloud { font-size: 12px; margin-top: 6px; display: flex; gap: 4px 6px; align-items: center; flex-wrap: wrap; } #te_cloud:empty { display: none; } #te_cloud .good { color: var(--good); } #te_cloud .bad { color: var(--bad); } #te_cloud button { margin-left: auto; }
+#te_cloud { font-size: 12px; margin-top: 6px; display: flex; gap: 4px 6px; align-items: center; flex-wrap: wrap; } #te_cloud:empty { display: none; } #te_cloud a { color: var(--muted); } #te_cloud .good { color: var(--good); } #te_cloud .bad { color: var(--bad); } #te_cloud button { margin-left: auto; }
 #te_tabs { display: grid; grid-template-columns: repeat(3, 1fr) auto; gap: 4px; margin: 10px 0; border-bottom: 1px solid var(--line); }
 #te_tabs [data-tab] { background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; color: var(--muted); padding: 6px 0; font-size: 13px; }
 #te_tabs [data-tab]:hover { color: var(--text); } #te_tabs [data-tab].on { color: var(--text); border-bottom-color: #ff4fd8; font-weight: 600; }
@@ -311,7 +311,8 @@ label.chk { display: flex; gap: 6px; align-items: center; margin-top: 6px; color
         <div id="te_acc"><h3>Your account</h3>
         <div class="hint" id="te_account"></div>
         <div class="teline" id="te_verrow"><select id="te_vers" title="How this branch was earlier, and the branches and saves you deleted on this map" style="flex:1;min-width:0"></select><button id="te_verget" title="Opens it as a new branch. What you are editing stays as it is">bring back</button></div>
-        <div class="teline"><button id="te_signout">sign out</button></div></div>
+        <div class="teline"><button id="te_signout">sign out</button><button id="te_erase" title="Deletes the account here and every run kept online. The runs in this browser stay">delete account</button>
+          <a class="hint" href="tas/privacy.html" target="_blank" rel="noopener">What is kept about you</a></div></div>
         <h3>Save</h3>
         <div class="teline"><input type="text" id="te_name" placeholder="name" maxlength="60" spellcheck="false" style="flex:1;min-width:0"><button id="te_save">save</button></div>
         <div class="teline"><select id="te_saves" style="flex:1;min-width:0"></select><button id="te_open">open</button><button id="te_delsave" title="Delete the saved edits picked">delete</button></div>
@@ -356,7 +357,8 @@ label.chk { display: flex; gap: 6px; align-items: center; margin-top: 6px; color
     <div id="place"></div></div>
     <div class="hint" id="credit" style="margin-top:18px"></div>
     <div class="hint" style="margin-top:6px">Surf Compare is a fan-made viewer, not part of Surf Gateway. Player names, times
-      and demos belong to Surf Gateway and its players; maps to their authors.</div><!--analytics-note-->
+      and demos belong to Surf Gateway and its players; maps to their authors.
+      <a href="credits.html" target="_blank" rel="noopener">Credits, licenses and source code</a></div><!--analytics-note-->
   </div>
   <div id="te_side" class="teui" aria-label="Optimizer"><div id="te_opt"></div></div>
   <div id="view"><div id="topleft"><button id="sideshow" title="Show the panel">☰ panel</button><div id="status">loading…</div><div id="te_note"></div></div>

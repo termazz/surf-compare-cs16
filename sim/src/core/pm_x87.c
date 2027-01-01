@@ -13,6 +13,7 @@
  * Length accumulates in double. Do not "fix" the mixed arithmetic. */
 #include "sim.h"
 #include "core/pstate.h"                /* the player's own gravity / friction in the state */
+#include "core/ext_models.h"            /* ext_touched: a door opens when it is touched */
 #ifdef PM_LOG
 #include "web/play_log.h"               /* the playtest page's build: what an air move ran into */
 #else
@@ -333,6 +334,7 @@ static int pm_fly_move(PmCtx* c) {
         }
         if (trace.fraction == 1.0f) break;
         PMLOG_HIT(trace);
+        ext_touched(trace.ent);
 
         if (trace.plane_normal[2] > 0.7f) blocked |= 0x01;
         if (!trace.plane_normal[2]) blocked |= 0x02;
@@ -535,6 +537,7 @@ static void pm_categorize_position(PmCtx* c) {
         /* waterjumptime = 0 (not modeled) */
         if (c->waterlevel < 2 && !tr.startsolid && !tr.allsolid)
             v3copy(st->origin, tr.endpos);
+        ext_touched(tr.ent);
     }
 }
 

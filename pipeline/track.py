@@ -15,6 +15,7 @@ Timer start: given by align.py (start zone aligned across the runs, ~+-20 ms, 13
 start-button press), else the tail estimate: the demos keep recording ~2 s after the finish (1887-2084 ms seen), so
 start = demo end - official time - POST_ROLL_MS (up to ~0.15 s off). Gate A -> B times in the viewer don't depend on it.
 """
+import itertools
 import math
 import struct
 
@@ -32,26 +33,26 @@ def _dist(a, b):
     return math.sqrt((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2)
 
 
-def build(frames, official_ms, t0_ms=None, surfaces=None):
+def build(frames, official_ms, t0_ms=None, surfaces=None, before=KEEP_BEFORE_MS, clock=None):
     """-> (packed bytes, info dict). frames: demo.read()'s list; official_ms: the records page's time; t0_ms: the timer
     start in demo ms (align.py); None = the tail estimate. surfaces: contact.Surfaces of the map (ramp face normals);
-    None = flags only."""
+    None = flags only. before: how many ms of the lead-in to keep. clock: how long each frame really was, in ms, when that
+    isn't its msec (CS 1.6 at 131.5 fps moves the player by 7 or 8 ms in frames of 7.605): t counts in it, and t0_ms does,
+    but a speed is how far a frame moved the player over its msec, or it jumps by a tenth from frame to frame."""
     n = len(frames)
     if n < 10:
         raise ValueError("demo too short")
     pos = [list(f.origin) for f in frames]
-    cum, c = [], 0
-    for f in frames:
-        cum.append(c)
-        c += f.msec
-    total = c
+    moved = [0, *itertools.accumulate(f.msec for f in frames)]
+    cum = moved if clock is None else [0, *itertools.accumulate(clock)]
+    total = cum.pop()
     # repair: a single frame frozen in place while the run moves on both sides (built-demo artifact) -> interpolate.
     # Not the first frame after standing still (the previous frame must already be moving)
     repaired = 0
     for i in range(2, n - 1):
         if (pos[i] == pos[i - 1] and _dist(pos[i - 1], pos[i - 2]) > 0.5
                 and 1.0 < _dist(pos[i + 1], pos[i - 1]) < TELEPORT_U):
-            w = (cum[i] - cum[i - 1]) / max(cum[i + 1] - cum[i - 1], 1)
+            w = (moved[i] - moved[i - 1]) / max(moved[i + 1] - moved[i - 1], 1)
             pos[i] = [pos[i - 1][k] + w * (pos[i + 1][k] - pos[i - 1][k]) for k in range(3)]
             repaired += 1
     jump = [False] * n                   # jump[i]: a teleport between frame i-1 and i
@@ -66,7 +67,7 @@ def build(frames, official_ms, t0_ms=None, surfaces=None):
             b = i
         if a == b:
             return 0.0, 0.0
-        dt = (cum[b] - cum[a]) / 1000.0
+        dt = (moved[b] - moved[a]) / 1000.0
         if dt <= 0:
             return 0.0, 0.0
         return (math.hypot(pos[b][0] - pos[a][0], pos[b][1] - pos[a][1]) / dt, (pos[b][2] - pos[a][2]) / dt)
@@ -77,7 +78,7 @@ def build(frames, official_ms, t0_ms=None, surfaces=None):
             t0 = 0                                           # demo shorter than expected: start at its first frame
     else:
         t0 = t0_ms
-    i0 = next((i for i in range(n) if cum[i] >= t0 - KEEP_BEFORE_MS), 0)
+    i0 = next((i for i in range(n) if cum[i] >= t0 - before), 0)
     i1 = max((i for i in range(n) if cum[i] <= t0 + official_ms + KEEP_AFTER_MS), default=n - 1)
     fixed = [demo.Frame(f.msec, tuple(pos[i]), f.angles, f.onground, f.buttons, f.viewz) for i, f in enumerate(frames)]
     fl = contact.flags(fixed)
