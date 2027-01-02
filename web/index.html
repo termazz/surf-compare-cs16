@@ -146,6 +146,9 @@ h1 { display: flex; justify-content: space-between; align-items: center; } h1 bu
 #updbar { position: absolute; left: 50%; top: 52px; transform: translateX(-50%); background: var(--panel); border: 1px solid var(--accent);
   border-radius: 8px; padding: 5px 8px 5px 12px; display: flex; gap: 8px; align-items: center; z-index: 3; white-space: nowrap; }
 #updbar.hidden { display: none; } #updbar button { padding: 2px 8px; }
+#te_ask { position: absolute; left: 50%; top: 52px; transform: translateX(-50%); z-index: 3; box-sizing: border-box; width: max-content; max-width: calc(100% - 20px); background: var(--panel); border: 1px solid #ff4fd8;
+  border-radius: 8px; padding: 8px 12px; display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; } #te_ask.hidden, #app:not(.editing) #te_ask { display: none; } #updbar:not(.hidden) ~ #te_ask { top: 96px; } #app.narrow #te_ask { top: auto; bottom: 50px; }
+#te_ask div { flex: 1 1 250px; } #te_ask a { color: var(--muted); }
 .visrow { display: flex; gap: 4px; margin-top: 8px; } .visrow button { flex: 1; padding: 3px 4px; font-size: 12px; }
 button.on { border-color: var(--accent); color: var(--accent); }
 .gnum { display: inline-block; min-width: 18px; padding: 0 4px; border: 2px solid #ffd23f; border-radius: 9px; text-align: center; font-weight: 600; }
@@ -312,7 +315,7 @@ label.chk { display: flex; gap: 6px; align-items: center; margin-top: 6px; color
         <div class="hint" id="te_account"></div>
         <div class="teline" id="te_verrow"><select id="te_vers" title="How this branch was earlier, and the branches and saves you deleted on this map" style="flex:1;min-width:0"></select><button id="te_verget" title="Opens it as a new branch. What you are editing stays as it is">bring back</button></div>
         <div class="teline"><button id="te_signout">sign out</button><button id="te_erase" title="Deletes the account here and every run kept online. The runs in this browser stay">delete account</button>
-          <a class="hint" href="tas/privacy.html" target="_blank" rel="noopener">What is kept about you</a></div></div>
+          <a class="hint" href="tas/privacy.html" target="_blank" rel="noopener">What is kept about you</a> <a class="hint" id="te_stats" href="https://tas.surfcompare.app/api/stats" target="_blank" rel="noopener" style="display:none">Visitors and accounts</a></div></div>
         <h3>Save</h3>
         <div class="teline"><input type="text" id="te_name" placeholder="name" maxlength="60" spellcheck="false" style="flex:1;min-width:0"><button id="te_save">save</button></div>
         <div class="teline"><select id="te_saves" style="flex:1;min-width:0"></select><button id="te_open">open</button><button id="te_delsave" title="Delete the saved edits picked">delete</button></div>
@@ -368,6 +371,8 @@ label.chk { display: flex; gap: 6px; align-items: center; margin-top: 6px; color
         <button id="textures" title="The map's own pictures (from the map file, the game's texture packs and its model ramps), without the game's lighting. Off: faces coloured by kind (ramps blue, walls brown, floors green)">textures: off</button></div>
       <button id="setbtn" title="Settings, controls and how the times work">⚙ settings</button></div>
     <div id="updbar" class="hidden"><span id="updtext"></span><button id="updreload">reload</button><button id="updclose" title="close">×</button></div>
+    <div id="te_ask" class="teui hidden" role="status"><div><b>Sign in with Steam to save your runs online</b><br><span class="hint">They are only in this browser now. <a href="tas/privacy.html" target="_blank" rel="noopener">privacy</a></span></div>
+      <button id="te_askgo" class="main">Sign in with Steam</button><button id="te_askno" title="Your runs stay in this browser. The button at the top of the panel stays too">not now</button></div>
     <div id="live"></div><div id="keys"></div></div>
   <div id="bottom">
     <div id="controls">

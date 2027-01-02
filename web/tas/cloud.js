@@ -10,7 +10,7 @@ const TasCloud = (() => {
   const SENT = "\0sync", TEXT = "\0text", TOKEN = "te_cloud_token";
   const WAIT = 1500, AGAIN = 20e3;
   // state: off (no server here, or none reached), out (signed out), saved, saving, waiting (it couldn't be sent: why)
-  const C = { state: "off", user: null, why: "", hooks: null, timer: 0, tries: 0, last: 0, verifier: null, left: 0, css: "" };
+  const C = { state: "off", user: null, why: "", hooks: null, timer: 0, tries: 0, last: 0, verifier: null, left: 0, css: "", stats: false, edits: 0, ask: false };
   const chan = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel("surfcompare-cloud");
   const get = (k) => { try { return localStorage.getItem(k) || ""; } catch { return ""; } };
   const set = (k, v) => { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch { /* storage is off */ } };
@@ -252,7 +252,7 @@ const TasCloud = (() => {
       const ask = asked || call("GET", "me").then(learn); asked = null;
       const x = await ask, was = C.user;
       if (!("user" in x)) throw new Refused(404);
-      C.user = x.user; await C.hooks.maps();
+      C.user = x.user; C.stats = !!x.stats; if (x.user) C.ask = false; await C.hooks.maps();
       if (!x.user) { if (LOCAL) { set(TOKEN, ""); memory = ""; } be("out"); return; }
       if (!was && navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});      // the browser shouldn't clear it to make room
       await sync(true);
@@ -285,6 +285,26 @@ const TasCloud = (() => {
     } else if (m.login) { await look(); } else if (m.login === false) { C.user = null; C.css = ""; memory = ""; be("out"); C.hooks.maps(); } else if (m.map) await C.hooks.adopt(m);
   }
 
+  // ---------------------------------------------------------------- how many use it, and the word to who isn't signed in
+  // only on the site. Once a day this browser says that it opened the editor, and that it made an edit, and whether it's the first time. It remembers
+  // the day itself, so nothing that tells browsers apart is sent (privacy.html). Not when the browser asks not to be tracked, nor for a script's browser
+  const quiet = LOCAL || navigator.webdriver || navigator.globalPrivacyControl || navigator.doNotTrack === "1", counting = {};
+  function count(what) {
+    const key = "te_day_" + what, day = new Date().toISOString().slice(0, 10), was = get(key);
+    if (quiet || was === day) return null;
+    return counting[what] = counting[what] || (async () => {
+      try {
+        await first; set(key, was || "0"); if (!get(key)) return;                          // a browser that keeps nothing would count each time
+        await call("POST", "visit", { what, first: !/^\d{4}-/.test(was) }); set(key, day);
+      } catch { /* the next edit or visit tries again */ } finally { counting[what] = null; }
+    })();
+  }
+  // an edit was made, and the run has n now. From ten on it's worth keeping
+  function edited(n) { count("open"); count("edit"); if (++C.edits >= 3 && n >= 10) ask(); }
+  const ASK = "te_ask_no", LATER = 30 * 86400e3;
+  function ask() { if (!LOCAL && !C.ask && C.state === "out" && !(Date.now() - Number(get(ASK)) < LATER)) { C.ask = true; C.hooks.render(); } }
+  function notNow() { C.ask = false; set(ASK, String(Date.now())); C.hooks.render(); }
+
   // ---------------------------------------------------------------- older versions
   async function versions(id, map) {
     const [mine, all] = await Promise.all([id ? call("GET", `runs/${id}/versions`).catch((e) => { if (e.status === 404) return { versions: [] }; throw e; }) : { versions: [] }, call("GET", "runs")]);
@@ -301,7 +321,7 @@ const TasCloud = (() => {
       else if (C.user && Date.now() - C.last > AGAIN) sync(true);
       else if (!C.user && C.state === "out" && !LOCAL) look();                             // signed in in another window
     });
-    look();
+    look(); count("open");
   }
-  return { init, changed, remember, recall, login, logout, erase, versions, version, state: () => C, sync, cssKey };
+  return { init, edited, ask, notNow, changed, remember, recall, login, logout, erase, versions, version, state: () => C, sync, cssKey };
 })();

@@ -315,7 +315,7 @@ const TasEditor = (() => {
     E.script = s2; E.redo = [];
     keepAlt(op); keepEase(op);
     note(op.op === "dbc" && css() ? desc.replace(/ \(BXT.*/, " (in the air it ducks where that gets past something, not for the ramps)") : desc);
-    changed();
+    changed(); TasCloud.edited(E.ops.length);
     return true;
   }
   // the last frames per side and turn offset set on an alternate: a new one starts with them (kept in the browser, per game)
@@ -2388,7 +2388,7 @@ const TasEditor = (() => {
       await tx("readwrite", (st) => st.add({ map: E.map, name, script: E.baseName, ops: E.ops, time: E.cur ? E.cur.time : null, base, saved: Date.now(), cid: Branches.uid() }));
       TasCloud.changed(); TasCloud.remember(E.map, E.baseName, base);
       E.savedCode = E.opsCode || "";
-      note(`saved "${name}"${TasCloud.state().user ? "" : " in this browser"}`); if (!as) $("te_name").value = "";
+      note(`saved "${name}"${TasCloud.state().user ? "" : " in this browser"}`); if (!as) { $("te_name").value = ""; TasCloud.ask(); }
       return true;
     } catch (e) { note("✗ could not save: " + e.message, true); return false; }
     finally { renderSaves(); }
@@ -2471,7 +2471,7 @@ const TasEditor = (() => {
       : C.state === "waiting" ? `<span class="bad">not saved online yet: ${esc(C.why)}.</span> <span class="muted">Kept in this browser, and tried again</span> <button id="te_again">try now</button>`
       : `<span class="${C.why ? "bad" : "muted"}">${C.why ? esc(C.why) : "Kept in this browser only"}</span> <a href="tas/privacy.html" target="_blank" rel="noopener" title="What is kept about you when you sign in">privacy</a> ${steamGo}`;
     if (el.said !== line) { el.said = line; el.innerHTML = line; }
-    $("te_acc").style.display = C.state === "off" ? "none" : "";
+    $("te_acc").style.display = C.state === "off" ? "none" : ""; $("te_ask").classList.toggle("hidden", !C.ask || C.state !== "out"); $("te_stats").style.display = C.user && C.stats ? "" : "none";
     who.textContent = C.user ? `Signed in as ${name}. Every branch and save goes to your account as you edit.` : "Sign in at the top of this panel to keep your runs online and get older versions back.";
     for (const id of ["te_signout", "te_erase", "te_verrow"]) $(id).style.display = C.user ? "" : "none";
   }
@@ -2515,7 +2515,9 @@ const TasEditor = (() => {
       for (const p of document.querySelectorAll(".tepane")) p.classList.toggle("on", p.id === "te_p_" + name);
     };
     for (const b of tabs) b.onclick = () => { tab(b.dataset.tab); if (b.dataset.tab === "file") renderVersions(); };
-    $("te_cloud").onclick = (e) => { if (e.target.id === "te_signin") TasCloud.login().catch((x) => note("✗ " + x.message, true)); else if (e.target.id === "te_again") TasCloud.sync(true); };
+    const signIn = () => TasCloud.login().catch((x) => note("✗ " + x.message, true));
+    $("te_askgo").onclick = signIn; $("te_askno").onclick = () => TasCloud.notNow();
+    $("te_cloud").onclick = (e) => { if (e.target.id === "te_signin") signIn(); else if (e.target.id === "te_again") TasCloud.sync(true); };
     $("te_signout").onclick = () => TasCloud.logout().then(() => note("signed out: your runs stay in this browser too"), (x) => note("✗ " + x.message, true));
     $("te_erase").onclick = eraseAccount;
     $("te_verget").onclick = bringBack;
@@ -2533,7 +2535,7 @@ const TasEditor = (() => {
     $("te_gains").checked = gains;
     $("te_gains").onchange = (e) => { gains = e.target.checked; keep("te_speedcolors", gains); refresh(false); drawSel(); };
     $("te_undo").onclick = undo; $("te_redo").onclick = redo; $("te_reset").onclick = reset;
-    $("te_export").onclick = download; $("te_howto").onclick = howTo;
+    $("te_export").onclick = () => { download(); if (E.ops.length) TasCloud.ask(); }; $("te_howto").onclick = howTo;
     $("te_demo").onclick = downloadDemo;
     $("te_inputs").onclick = downloadInputs;
     $("te_openfile").onclick = () => $("te_file").click();

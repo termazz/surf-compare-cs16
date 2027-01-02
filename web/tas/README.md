@@ -110,6 +110,8 @@ A map is ok when every run is within 15 ms, "bias" when they agree but are all o
   with the editor on your own computer, and they are there. This browser keeps everything too: without a connection the line at the top says so, and what waited is sent later. A
   branch changed on two devices becomes two: yours gets "(this browser)" behind its name. Files tab, "bring back": how the branch was earlier (every 5 minutes of
   work for a day, then one a day for 90 days, and always from before many edits went at once), and what you deleted, each as a new branch. Signing out leaves the runs in the browser.
+- On the public site, who isn't signed in is asked once to do so, over the view, when there is something worth keeping: a run with ten edits, a save, or a download. "not now" is
+  for 30 days. The site also counts the browsers that open the editor and that make an edit, as sums per day (`cloud.js` `count`); `privacy.html` says what is kept.
 - Branches (`branches.js`): named versions of your run on a map, at the top of the Edit tab. "new" copies the one you are editing and
   goes on in the copy; the list switches between them. The browser keeps every branch as you edit, also when the page is closed (up
   to 30 a map; what was undone isn't kept). Pick one under "compare" to see it as an orange line and in the table. A link still holds the edits
